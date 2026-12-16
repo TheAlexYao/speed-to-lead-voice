@@ -2,6 +2,7 @@ import { Router } from "express";
 import twilio from "twilio";
 import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
+import { validateTwilioSignature } from "../twilio-signature.js";
 
 const router = Router();
 const phonePattern = /^\+[1-9]\d{7,14}$/;
@@ -9,13 +10,6 @@ const ref = (name: string) => makeFunctionReference<"mutation", any, any>(name);
 const queryRef = (name: string) => makeFunctionReference<"query", any, any>(name);
 function required(key: string) { const value = process.env[key]; if (!value) throw new Error(`Missing ${key}`); return value; }
 function convexClient() { const url = process.env.CONVEX_URL || process.env.NEXT_PUBLIC_CONVEX_URL; return url ? new ConvexHttpClient(url) : undefined; }
-function verifyTwilio(req: import("express").Request) {
-  if (process.env.TWILIO_VALIDATE_SIGNATURE !== "true") return;
-  const signature = req.header("x-twilio-signature") || "";
-  const token = required("TWILIO_AUTH_TOKEN");
-  const url = `${required("PUBLIC_BASE_URL").replace(/\/$/, "")}${req.originalUrl}`;
-  if (!twilio.validateRequest(token, signature, url, req.body)) throw new Error("Invalid Twilio signature");
-}
 
 async function startCall(input: { to: string; businessSlug?: string; archetype?: string; callerName?: string; source: string; initialIssue?: string }) {
   const base = required("PUBLIC_BASE_URL").replace(/\/$/, "");
@@ -50,9 +44,8 @@ router.post("/trigger-call", async (req, res) => {
   catch (error) { console.error("Trigger call failed", error); res.status(500).json({ error: "Unable to start call" }); }
 });
 
-router.post("/sms-inbound", async (req, res) => {
+router.post("/sms-inbound", validateTwilioSignature, async (req, res) => {
   try {
-    verifyTwilio(req);
     const to = String(req.body?.From ?? "");
     const body = String(req.body?.Body ?? "");
     if (!phonePattern.test(to)) return res.status(400).send("Invalid sender number");
@@ -62,9 +55,8 @@ router.post("/sms-inbound", async (req, res) => {
   } catch (error) { console.error("Inbound SMS processing failed", error); res.status(500).send("Unable to initiate call"); }
 });
 
-router.post("/call-status", async (req, res) => {
+router.post("/call-status", validateTwilioSignature, async (req, res) => {
   try {
-    verifyTwilio(req);
     const convex = convexClient();
     if (convex && req.body?.CallSid) {
       await convex.mutation(ref("calls:completeCall"), { callSid: String(req.body.CallSid), status: String(req.body.CallStatus || "completed"), durationSeconds: Number(req.body.CallDuration) || undefined, recordingUrl: req.body.RecordingUrl ? String(req.body.RecordingUrl) : undefined });

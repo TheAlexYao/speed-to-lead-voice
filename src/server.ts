@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
 import twilio from "twilio";
 import triggerRoutes from "./routes/trigger.js";
+import { signatureValidationEnabled, validateTwilioSignature } from "./twilio-signature.js";
 
 const app = express();
 app.use(express.urlencoded({ extended: false }));
@@ -13,7 +14,7 @@ const server = createServer(app);
 const wss = new WebSocketServer({ noServer: true });
 const required = (key: string) => { const value = process.env[key]; if (!value) throw new Error(`Missing required environment variable: ${key}`); return value; };
 app.get("/health", (_req, res) => res.json({ ok: true }));
-app.post("/twiml/conversation-relay", (_req, res) => {
+app.post("/twiml/conversation-relay", validateTwilioSignature, (_req, res) => {
   const base = process.env.RELAY_WS_URL || `wss://${new URL(required("PUBLIC_BASE_URL")).host}/conversation-relay`;
   const relay = new URL(base); relay.pathname = "/ws/conversation-relay";
   const twiml = new twilio.twiml.VoiceResponse();
@@ -48,4 +49,7 @@ async function generateResponse(userText: string): Promise<string> {
   return data.choices?.[0]?.message?.content || "Thanks for reaching out. How can I help?";
 }
 const port = Number(process.env.PORT || 3000);
-server.listen(port, () => console.log(`Listening on ${port}`));
+server.listen(port, () => {
+  console.log(`Listening on ${port}`);
+  if (!signatureValidationEnabled()) console.warn("WARNING: TWILIO_VALIDATE_SIGNATURE=false, Twilio webhook signatures are NOT checked");
+});

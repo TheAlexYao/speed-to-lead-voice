@@ -4,9 +4,9 @@ A starter service that turns inbound lead SMS into an immediate outbound voice c
 
 ## Architecture
 
-1. Twilio posts inbound SMS events to `POST /webhooks/twilio/sms`.
+1. Twilio posts inbound SMS events to `POST /api/sms-inbound`.
 2. The handler records the lead/call in Convex and uses the Twilio REST API to place an outbound call to the sender.
-3. The outbound call connects to the ConversationRelay WebSocket at `/conversation-relay`. ConversationRelay manages the call audio and streams caller speech as text.
+3. The outbound call connects to the ConversationRelay WebSocket at `/ws/conversation-relay`. ConversationRelay manages the call audio and streams caller speech as text.
 4. The WebSocket handler streams Cerebras-generated response text back to the relay and synthesizes speech with ElevenLabs Flash for applications that consume generated audio.
 
 > Integration note: ConversationRelay's supported WebSocket message schema and audio/TTS routing depend on the Twilio account configuration. The sample returns streamed text tokens through ConversationRelay (the relay performs playback); ElevenLabs synthesis is exposed as a separate audio-generation function and is not sent as an unsupported raw-audio WebSocket frame. Configure a Twilio-supported voice/provider for relay playback or adapt the playback transport if your account supports custom audio.
@@ -30,7 +30,7 @@ npx convex dev
 npm run dev
 ```
 
-Expose local port 3000 with a tunnel. Configure the Twilio number's incoming-message webhook to `https://YOUR_HOST/webhooks/twilio/sms` (POST). Set `PUBLIC_BASE_URL` to that HTTPS origin. Calls are initiated using the Twilio REST API and their TwiML points to `wss://YOUR_HOST/conversation-relay`.
+Expose local port 3000 with a tunnel. Configure the Twilio number's incoming-message webhook to `https://YOUR_HOST/api/sms-inbound` (POST). Set `PUBLIC_BASE_URL` to that HTTPS origin. Calls are initiated using the Twilio REST API and their TwiML points to `wss://YOUR_HOST/conversation-relay`.
 
 ## Environment variables
 
@@ -46,6 +46,7 @@ Expose local port 3000 with a tunnel. Configure the Twilio number's incoming-mes
 | `ELEVENLABS_API_KEY` | ElevenLabs API key |
 | `ELEVENLABS_VOICE_ID` | Voice ID used by Flash TTS |
 | `CONVEX_URL` | Convex deployment URL |
+| `TWILIO_VALIDATE_SIGNATURE` | Twilio signature check, on by default; set to `false` only for local experiments |
 
 Set secrets in your deployment environment; never commit `.env`.
 
@@ -72,15 +73,25 @@ The access token comes from `BWS_ACCESS_TOKEN`, then `~/.config/bws/access-token
 
 ## Endpoints
 
-- `POST /webhooks/twilio/sms`: starts the outbound call for an inbound SMS.
+- `POST /api/sms-inbound`: Twilio incoming-message webhook; starts the outbound call for an inbound SMS.
+- `POST /api/call-status`: Twilio call status callback; records the result in Convex when configured.
+- `POST /twiml/conversation-relay`: TwiML that connects a call to ConversationRelay.
 - `GET /health`: health check.
-- `WS /conversation-relay`: receives ConversationRelay events and streams assistant text.
+- `WS /ws/conversation-relay`: receives ConversationRelay events and streams assistant text.
 
-Twilio signature validation should be enabled in production (see `validateTwilioSignature` in `src/server.ts`). The sample intentionally rejects missing configuration rather than placing unconfigured calls.
+### Twilio signature validation
+
+Every Twilio-facing HTTP route (`/api/sms-inbound`, `/api/call-status`, `/twiml/conversation-relay`) checks the `X-Twilio-Signature` header with `twilio.validateRequest` (see `validateTwilioSignature` in `src/twilio-signature.ts`). It is on by default. The signed URL is `PUBLIC_BASE_URL` plus the request path and query, so `PUBLIC_BASE_URL` must be exactly the origin Twilio calls (scheme and host, no trailing path).
+
+- Missing or invalid signature: `403`, and nothing else runs.
+- Missing `TWILIO_AUTH_TOKEN` or `PUBLIC_BASE_URL`: `500`, and nothing else runs.
+- `TWILIO_VALIDATE_SIGNATURE=false` turns the check off, for local experiments only. The server logs a warning at startup when it is off.
+
+The WebSocket handshake on `/ws/conversation-relay` is not signature-checked yet.
 
 ## Safety and production checklist
 
-Use TLS, validate Twilio request signatures, apply rate limits and idempotency, obtain applicable consent for calls and recording, respect opt-outs, handle retries and call status callbacks, and avoid logging credentials or sensitive conversation data. Review local telemarketing and privacy requirements before deployment.
+Use TLS, keep Twilio signature validation on, apply rate limits and idempotency, obtain applicable consent for calls and recording, respect opt-outs, handle retries and call status callbacks, and avoid logging credentials or sensitive conversation data. Review local telemarketing and privacy requirements before deployment.
 
 ## Scripts
 

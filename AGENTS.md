@@ -6,9 +6,9 @@ This document is the repository's operating guide for autonomous coding agents, 
 
 ### Inbound SMS to outbound call
 
-`src/server.ts` exposes `POST /webhooks/twilio/sms`. Twilio posts form-encoded SMS fields; the handler validates that `From` looks like an E.164 number, reads Twilio credentials, and uses the Twilio REST client to start an outbound call to that sender. The call's TwiML URL is `/twiml/conversation-relay`, and a status callback is configured. The webhook returns an empty TwiML response to acknowledge the inbound message.
+`src/routes/trigger.ts` exposes `POST /api/sms-inbound` (mounted under `/api` by `src/server.ts`). Twilio posts form-encoded SMS fields; the handler validates that `From` looks like an E.164 number, reads Twilio credentials, and uses the Twilio REST client to start an outbound call to that sender. The call's TwiML URL is `/twiml/conversation-relay`, and a status callback is configured. The webhook returns an empty TwiML response to acknowledge the inbound message.
 
-Before exposing call initiation publicly, add Twilio signature validation, idempotency against webhook retries, rate limiting, robust error reporting, and opt-out/consent handling. A successful outbound call does not mean the lead was qualified or reached.
+Twilio-facing HTTP routes check `X-Twilio-Signature` through `src/twilio-signature.ts`; it is on unless `TWILIO_VALIDATE_SIGNATURE=false`. Before exposing call initiation publicly, also add idempotency against webhook retries, rate limiting, robust error reporting, and opt-out/consent handling. A successful outbound call does not mean the lead was qualified or reached.
 
 ### ConversationRelay WebSocket
 
