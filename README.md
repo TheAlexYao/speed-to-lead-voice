@@ -44,10 +44,12 @@ Expose local port 3000 with a tunnel. Configure the Twilio number's incoming-mes
 | `CEREBRAS_MODEL` | Cerebras model (default `llama-3.3-70b`) |
 | `ELEVENLABS_VOICE_ID` | Optional ElevenLabs voice for ConversationRelay, e.g. `UgBBYS2sOqTuMpoF3BR0` or the full `VOICE_ID-MODEL-SPEED_STABILITY_SIMILARITY` form |
 | `CONVEX_URL` | Convex deployment URL |
+| `DEFAULT_ARCHETYPE` | Archetype passed to the relay for SMS-started calls (default `residential_trades`) |
+| `SERPER_API_KEY` / `SERPAPI_KEY` | Optional; only `npm run scrape-ads` uses them |
 | `DEMO_KEYWORD` | Keyword that starts a call-back from an inbound text (default `DEMO`) |
 | `STLV_TRIGGER_SECRET` | Shared secret for `POST /api/trigger-call`, sent as the `X-Trigger-Secret` header. If unset, the route refuses every request |
 | `STLV_TRIGGER_ALLOWED_PREFIXES` | Non-secret. Comma-separated E.164 prefixes `/api/trigger-call` may dial (default `+1813,+1727`). Empty value refuses every number |
-| `TWILIO_VALIDATE_SIGNATURE` | Twilio signature check, on by default; set to `false` only for local experiments |
+| `TWILIO_VALIDATE_SIGNATURE` | Twilio signature check, on unless set to exactly `false` (only for local experiments) |
 
 Set secrets in your deployment environment; never commit `.env`.
 
@@ -66,6 +68,8 @@ Set secrets in your deployment environment; never commit `.env`.
 | `CONVEX_DEPLOY_KEY` | `STLV_CONVEX_DEPLOY_KEY` |
 | `PUBLIC_BASE_URL` | `STLV_PUBLIC_BASE_URL` |
 | `STLV_TRIGGER_SECRET` | `STLV_TRIGGER_SECRET` |
+| `SERPER_API_KEY` (optional, `npm run scrape-ads`) | `STLV_SERPER_API_KEY` |
+| `SERPAPI_KEY` (optional, `npm run scrape-ads`) | `STLV_SERPAPI_KEY` |
 
 The access token comes from `BWS_ACCESS_TOKEN`, then `~/.config/bws/access-token`, then the macOS Keychain item `bws-access-token`. Set `BWS_PROJECT_ID` to read from one project only. The wrapper prints variable names, never values. Secret JSON reaches `jq` through a pipe, and `BWS_ACCESS_TOKEN` is removed from the environment before the wrapped command starts.
 

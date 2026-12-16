@@ -13,7 +13,7 @@
 #   removed from the environment before the wrapped command starts.
 set -euo pipefail
 
-# App variable -> BWS secret key
+# App variable -> BWS secret key (SERPER_API_KEY and SERPAPI_KEY are optional, for npm run scrape-ads)
 MAP='
 TWILIO_ACCOUNT_SID   STLV_TWILIO_ACCOUNT_SID
 TWILIO_AUTH_TOKEN    STLV_TWILIO_AUTH_TOKEN
@@ -24,6 +24,8 @@ CONVEX_URL           STLV_CONVEX_URL
 CONVEX_DEPLOY_KEY    STLV_CONVEX_DEPLOY_KEY
 PUBLIC_BASE_URL      STLV_PUBLIC_BASE_URL
 STLV_TRIGGER_SECRET  STLV_TRIGGER_SECRET
+SERPER_API_KEY       STLV_SERPER_API_KEY
+SERPAPI_KEY          STLV_SERPAPI_KEY
 '
 
 if [ "$#" -eq 0 ]; then
