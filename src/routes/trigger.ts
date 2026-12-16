@@ -63,7 +63,7 @@ function triggerPerMinute(): number {
   if (!override) return TRIGGER_PER_MINUTE;
   const n = Number(override);
   if (process.env.NODE_ENV === "test" && Number.isInteger(n) && n > 0) {
-    console.warn(`TEST ONLY: /api/trigger-call per-minute limit raised to ${n} (NODE_ENV=test, STLV_TEST_TRIGGER_PER_MINUTE)`);
+    console.warn(`TEST ONLY: per-minute limit for /api/trigger-call and the SMS call-back raised to ${n} (NODE_ENV=test, STLV_TEST_TRIGGER_PER_MINUTE)`);
     return n;
   }
   console.warn(`Ignoring STLV_TEST_TRIGGER_PER_MINUTE (needs NODE_ENV=test and a positive integer); per-minute limit stays ${TRIGGER_PER_MINUTE}`);
