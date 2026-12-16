@@ -6,6 +6,19 @@ import triggerRoutes from "./routes/trigger.js";
 import { signatureValidationEnabled, validTwilioUpgrade, validateTwilioSignature } from "./twilio-signature.js";
 import { RELAY_PATH, conversationRelayTwiml, relayUrl } from "./relay.js";
 
+// Fail fast: every Twilio signature check and every call URL depends on these two.
+const missingEnv = ["TWILIO_AUTH_TOKEN", "PUBLIC_BASE_URL"].filter(key => !process.env[key]?.trim());
+if (missingEnv.length) {
+  console.error(`FATAL: missing required environment variable(s): ${missingEnv.join(", ")}. Set them in .env, the host environment or BWS (npm run start:bws). Refusing to start.`);
+  process.exit(1);
+}
+try {
+  if (!/^https?:$/.test(new URL(process.env.PUBLIC_BASE_URL!).protocol)) throw new Error("not http(s)");
+} catch {
+  console.error("FATAL: PUBLIC_BASE_URL must be an http(s) origin such as https://your-host.example. Refusing to start.");
+  process.exit(1);
+}
+
 const app = express();
 app.use(express.urlencoded({ extended: false }));
 app.use(express.json());

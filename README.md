@@ -99,7 +99,7 @@ The QR encodes `sms:<TWILIO_PHONE_NUMBER>?body=<DEMO_KEYWORD>`, so scanning it o
 Every Twilio-facing HTTP route (`/api/sms-inbound`, `/api/call-status`, `/twiml/conversation-relay`) checks the `X-Twilio-Signature` header with `twilio.validateRequest` (see `validateTwilioSignature` in `src/twilio-signature.ts`). It is on by default. The signed URL is `PUBLIC_BASE_URL` plus the request path and query, so `PUBLIC_BASE_URL` must be exactly the origin Twilio calls (scheme and host, no trailing path).
 
 - Missing or invalid signature: `403`, and nothing else runs.
-- Missing `TWILIO_AUTH_TOKEN` or `PUBLIC_BASE_URL`: `500`, and nothing else runs.
+- Missing `TWILIO_AUTH_TOKEN` or `PUBLIC_BASE_URL`: the server refuses to start (exit code 1 with a `FATAL: missing required environment variable(s)` message). The request-time `500` for this case remains only as a backstop.
 - `TWILIO_VALIDATE_SIGNATURE=false` turns the check off, for local experiments only. The server logs a warning at startup when it is off.
 
 The WebSocket handshake on `/ws/conversation-relay` is checked the same way: Twilio sends `X-Twilio-Signature` on the handshake, signed over the URL it connects to with no body params. The server validates the relay origin (`RELAY_WS_URL`, or `PUBLIC_BASE_URL` with `https` -> `wss`) plus the requested path and query, so query params such as `businessSlug` and `leadId` are covered by the signature. A missing or invalid signature gets `HTTP 403` on the upgrade and the socket never opens. `TWILIO_VALIDATE_SIGNATURE=false` turns this off too.
