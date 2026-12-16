@@ -6,6 +6,7 @@ import { makeFunctionReference } from "convex/server";
 const router = Router();
 const phonePattern = /^\+[1-9]\d{7,14}$/;
 const ref = (name: string) => makeFunctionReference<"mutation", any, any>(name);
+const queryRef = (name: string) => makeFunctionReference<"query", any, any>(name);
 function required(key: string) { const value = process.env[key]; if (!value) throw new Error(`Missing ${key}`); return value; }
 function convexClient() { const url = process.env.CONVEX_URL || process.env.NEXT_PUBLIC_CONVEX_URL; return url ? new ConvexHttpClient(url) : undefined; }
 function verifyTwilio(req: import("express").Request) {
@@ -21,7 +22,7 @@ async function startCall(input: { to: string; businessSlug?: string; archetype?:
   const convex = convexClient();
   let businessId: string | undefined;
   if (convex && input.businessSlug) {
-    const business = await convex.query(ref("businesses:getBySlug"), { slug: input.businessSlug });
+    const business = await convex.query(queryRef("businesses:getBySlug"), { slug: input.businessSlug });
     businessId = business?._id;
   }
   let leadId: string | undefined;

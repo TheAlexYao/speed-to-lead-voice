@@ -68,7 +68,7 @@ The access token comes from `BWS_ACCESS_TOKEN`, then `~/.config/bws/access-token
 
 ## Convex schema
 
-`businesses` stores business profile/configuration and is indexed by name. `calls` stores caller number, business reference, status, and timestamps and is indexed by caller. See `convex/schema.ts`.
+`businesses` stores business profile/configuration and is indexed by name. `calls` stores caller number, business reference, status, and timestamps and is indexed by caller. See `convex/schema.ts`. The Convex functions in `convex/` are type-checked and deployed by the Convex CLI (`npx convex dev`, which also writes `convex/_generated/`), so `npm run build` compiles only `src/` and `scripts/`.
 
 ## Endpoints
 
