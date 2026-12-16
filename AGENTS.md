@@ -18,7 +18,7 @@ The TwiML endpoint connects a call to `wss://<PUBLIC_BASE_URL host>/conversation
 
 The current `src/server.ts` uses an HTTP request to the Cerebras chat-completions API and extracts a complete response. The intended target is Cerebras Cloud SDK with LLaMA 3.1 70B and ultra-low-latency streaming, but the checked-in implementation currently sets `stream: false`, defaults the model to `llama-3.3-70b`, and does not use the Cerebras SDK. To meet a sub-100ms streaming target, use the supported SDK/API streaming mode, forward incremental text safely to ConversationRelay, and measure first-token and end-to-end latency. Provider/network conditions mean no universal sub-100ms guarantee should be made.
 
-The ElevenLabs function calls the text-to-speech streaming endpoint with `eleven_flash_v2_5` and the configured voice ID. Returned audio is currently not connected to the Twilio playback path; the call is fire-and-forget. Do not describe ElevenLabs audio as caller-facing until a supported playback path is implemented and tested. Target low-latency expressive Flash generation, but report measured performance rather than promising sub-100ms universally.
+Caller-facing speech comes from ConversationRelay with `ttsProvider="ElevenLabs"` and the voice from `ELEVENLABS_VOICE_ID` (Twilio's default ElevenLabs voice when unset), built in `src/relay.ts`. Twilio runs the ElevenLabs TTS; the app makes no direct ElevenLabs API call and needs no ElevenLabs key. Measure voice latency on real calls rather than promising sub-100ms universally.
 
 ### Convex data layer
 
@@ -32,8 +32,7 @@ Intended application configuration:
 - `TWILIO_AUTH_TOKEN`: Twilio signing/API secret; never expose to browser code or logs.
 - `TWILIO_PHONE_NUMBER`: outbound Twilio number in E.164 format.
 - `CEREBRAS_API_KEY`: server-side Cerebras key; never expose to client bundles.
-- `ELEVENLABS_API_KEY`: server-side ElevenLabs key; never expose to client bundles.
-- `ELEVENLABS_VOICE_ID`: configured ElevenLabs voice identifier.
+- `ELEVENLABS_VOICE_ID`: optional ElevenLabs voice for ConversationRelay (`ttsProvider="ElevenLabs"`). Twilio runs the TTS, so no ElevenLabs API key is needed.
 - `CONVEX_DEPLOYMENT`: Convex deployment selector used by Convex tooling/deployment.
 - `NEXT_PUBLIC_CONVEX_URL`: public Convex deployment URL for a browser client if a frontend is introduced. It is public configuration, not a secret.
 - `RELAY_WS_URL`: externally reachable secure WebSocket URL for ConversationRelay; validate TLS and route consistency.

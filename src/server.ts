@@ -2,9 +2,9 @@ import "dotenv/config";
 import express from "express";
 import { createServer } from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
-import twilio from "twilio";
 import triggerRoutes from "./routes/trigger.js";
 import { signatureValidationEnabled, validateTwilioSignature } from "./twilio-signature.js";
+import { conversationRelayTwiml } from "./relay.js";
 
 const app = express();
 app.use(express.urlencoded({ extended: false }));
@@ -17,9 +17,7 @@ app.get("/health", (_req, res) => res.json({ ok: true }));
 app.post("/twiml/conversation-relay", validateTwilioSignature, (_req, res) => {
   const base = process.env.RELAY_WS_URL || `wss://${new URL(required("PUBLIC_BASE_URL")).host}/conversation-relay`;
   const relay = new URL(base); relay.pathname = "/ws/conversation-relay";
-  const twiml = new twilio.twiml.VoiceResponse();
-  twiml.connect().conversationRelay({ url: relay.toString(), welcomeGreeting: "Hi, thanks for reaching out. How can I help?" });
-  res.type("text/xml").send(twiml.toString());
+  res.type("text/xml").send(conversationRelayTwiml({ url: relay.toString(), welcomeGreeting: "Hi, thanks for reaching out. How can I help?" }));
 });
 server.on("upgrade", (request, socket, head) => {
   if (!request.url?.startsWith("/ws/conversation-relay")) return socket.destroy();

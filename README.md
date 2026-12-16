@@ -1,15 +1,13 @@
 # Speed to Lead Voice
 
-A starter service that turns inbound lead SMS into an immediate outbound voice conversation. Built around Twilio, ConversationRelay, Cerebras, ElevenLabs Flash, and Convex.
+A starter service that turns inbound lead SMS into an immediate outbound voice conversation. Built around Twilio, ConversationRelay (with ElevenLabs voices), Cerebras, and Convex.
 
 ## Architecture
 
 1. Twilio posts inbound SMS events to `POST /api/sms-inbound`.
 2. The handler records the lead/call in Convex and uses the Twilio REST API to place an outbound call to the sender.
 3. The outbound call connects to the ConversationRelay WebSocket at `/ws/conversation-relay`. ConversationRelay manages the call audio and streams caller speech as text.
-4. The WebSocket handler streams Cerebras-generated response text back to the relay and synthesizes speech with ElevenLabs Flash for applications that consume generated audio.
-
-> Integration note: ConversationRelay's supported WebSocket message schema and audio/TTS routing depend on the Twilio account configuration. The sample returns streamed text tokens through ConversationRelay (the relay performs playback); ElevenLabs synthesis is exposed as a separate audio-generation function and is not sent as an unsupported raw-audio WebSocket frame. Configure a Twilio-supported voice/provider for relay playback or adapt the playback transport if your account supports custom audio.
+4. The WebSocket handler sends Cerebras-generated response text back to the relay. ConversationRelay speaks it with ElevenLabs (`ttsProvider="ElevenLabs"`, voice from `ELEVENLABS_VOICE_ID`; see `src/relay.ts`). Twilio runs the ElevenLabs TTS, so the app needs no ElevenLabs API key.
 
 ## Requirements
 
@@ -17,7 +15,7 @@ A starter service that turns inbound lead SMS into an immediate outbound voice c
 - A public HTTPS endpoint and WSS endpoint (ngrok for local development)
 - Twilio account, voice-capable number, and credentials
 - Cerebras API key
-- ElevenLabs API key and voice ID
+- Optional: an ElevenLabs voice ID (Twilio's default ElevenLabs voice is used without one)
 - Convex deployment
 
 ## Setup
@@ -43,8 +41,7 @@ Expose local port 3000 with a tunnel. Configure the Twilio number's incoming-mes
 | `TWILIO_PHONE_NUMBER` | E.164 Twilio caller ID |
 | `CEREBRAS_API_KEY` | Cerebras API key |
 | `CEREBRAS_MODEL` | Cerebras model (default `llama-3.3-70b`) |
-| `ELEVENLABS_API_KEY` | ElevenLabs API key |
-| `ELEVENLABS_VOICE_ID` | Voice ID used by Flash TTS |
+| `ELEVENLABS_VOICE_ID` | Optional ElevenLabs voice for ConversationRelay, e.g. `UgBBYS2sOqTuMpoF3BR0` or the full `VOICE_ID-MODEL-SPEED_STABILITY_SIMILARITY` form |
 | `CONVEX_URL` | Convex deployment URL |
 | `STLV_TRIGGER_SECRET` | Shared secret for `POST /api/trigger-call`, sent as the `X-Trigger-Secret` header. If unset, the route refuses every request |
 | `TWILIO_VALIDATE_SIGNATURE` | Twilio signature check, on by default; set to `false` only for local experiments |
