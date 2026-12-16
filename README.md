@@ -49,6 +49,23 @@ Expose local port 3000 with a tunnel. Configure the Twilio number's incoming-mes
 
 Set secrets in your deployment environment; never commit `.env`.
 
+### Loading secrets from Bitwarden Secrets Manager (BWS)
+
+`npm run dev:bws` and `npm run start:bws` wrap the normal scripts with `scripts/with-bws-env.sh`, which fills any unset variable from BWS. Variables already in your shell or `.env` win. Without `bws`, `jq` or an access token, the wrapper runs the command unchanged.
+
+| App variable | BWS secret key |
+| --- | --- |
+| `TWILIO_ACCOUNT_SID` | `STLV_TWILIO_ACCOUNT_SID` |
+| `TWILIO_AUTH_TOKEN` | `STLV_TWILIO_AUTH_TOKEN` |
+| `TWILIO_PHONE_NUMBER` | `STLV_TWILIO_PHONE_NUMBER` |
+| `CEREBRAS_API_KEY` | `STLV_CEREBRAS_API_KEY` |
+| `ELEVENLABS_VOICE_ID` | `STLV_ELEVENLABS_VOICE_ID` |
+| `CONVEX_URL` | `STLV_CONVEX_URL` |
+| `CONVEX_DEPLOY_KEY` | `STLV_CONVEX_DEPLOY_KEY` |
+| `PUBLIC_BASE_URL` | `STLV_PUBLIC_BASE_URL` |
+
+The access token comes from `BWS_ACCESS_TOKEN`, then `~/.config/bws/access-token`, then the macOS Keychain item `bws-access-token`. Set `BWS_PROJECT_ID` to read from one project only. The wrapper prints variable names, never values. Secret JSON reaches `jq` through a pipe, and `BWS_ACCESS_TOKEN` is removed from the environment before the wrapped command starts.
+
 ## Convex schema
 
 `businesses` stores business profile/configuration and is indexed by name. `calls` stores caller number, business reference, status, and timestamps and is indexed by caller. See `convex/schema.ts`.
