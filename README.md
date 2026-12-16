@@ -46,6 +46,7 @@ Expose local port 3000 with a tunnel. Configure the Twilio number's incoming-mes
 | `ELEVENLABS_API_KEY` | ElevenLabs API key |
 | `ELEVENLABS_VOICE_ID` | Voice ID used by Flash TTS |
 | `CONVEX_URL` | Convex deployment URL |
+| `STLV_TRIGGER_SECRET` | Shared secret for `POST /api/trigger-call`, sent as the `X-Trigger-Secret` header. If unset, the route refuses every request |
 | `TWILIO_VALIDATE_SIGNATURE` | Twilio signature check, on by default; set to `false` only for local experiments |
 
 Set secrets in your deployment environment; never commit `.env`.
@@ -64,6 +65,7 @@ Set secrets in your deployment environment; never commit `.env`.
 | `CONVEX_URL` | `STLV_CONVEX_URL` |
 | `CONVEX_DEPLOY_KEY` | `STLV_CONVEX_DEPLOY_KEY` |
 | `PUBLIC_BASE_URL` | `STLV_PUBLIC_BASE_URL` |
+| `STLV_TRIGGER_SECRET` | `STLV_TRIGGER_SECRET` |
 
 The access token comes from `BWS_ACCESS_TOKEN`, then `~/.config/bws/access-token`, then the macOS Keychain item `bws-access-token`. Set `BWS_PROJECT_ID` to read from one project only. The wrapper prints variable names, never values. Secret JSON reaches `jq` through a pipe, and `BWS_ACCESS_TOKEN` is removed from the environment before the wrapped command starts.
 
@@ -75,6 +77,7 @@ The access token comes from `BWS_ACCESS_TOKEN`, then `~/.config/bws/access-token
 
 - `POST /api/sms-inbound`: Twilio incoming-message webhook; starts the outbound call for an inbound SMS.
 - `POST /api/call-status`: Twilio call status callback; records the result in Convex when configured.
+- `POST /api/trigger-call`: starts a call from a form or script. Requires `X-Trigger-Secret` equal to `STLV_TRIGGER_SECRET` (constant-time compare). Missing header: `401`. Wrong secret: `403`. Secret not configured: `503`. No call is placed in any of these cases.
 - `POST /twiml/conversation-relay`: TwiML that connects a call to ConversationRelay.
 - `GET /health`: health check.
 - `WS /ws/conversation-relay`: receives ConversationRelay events and streams assistant text.

@@ -1,4 +1,5 @@
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
+import { createHash, timingSafeEqual } from "node:crypto";
 import twilio from "twilio";
 import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
@@ -35,7 +36,26 @@ async function startCall(input: { to: string; businessSlug?: string; archetype?:
   return { callSid: call.sid, leadId };
 }
 
-router.post("/trigger-call", async (req, res) => {
+// /api/trigger-call places a real call, so it needs X-Trigger-Secret matching STLV_TRIGGER_SECRET.
+// Both sides are SHA-256 hashed first so timingSafeEqual always compares equal-length buffers.
+// With STLV_TRIGGER_SECRET unset or empty the route refuses every request.
+const sha256 = (value: string) => createHash("sha256").update(value, "utf8").digest();
+const requireTriggerSecret: RequestHandler = (req, res, next) => {
+  const expected = process.env.STLV_TRIGGER_SECRET;
+  if (!expected) {
+    console.error("STLV_TRIGGER_SECRET is not set; refusing /api/trigger-call");
+    return res.status(503).json({ error: "Trigger endpoint is disabled" });
+  }
+  const given = req.header("X-Trigger-Secret");
+  if (!given) return res.status(401).json({ error: "Missing X-Trigger-Secret" });
+  if (!timingSafeEqual(sha256(given), sha256(expected))) {
+    console.warn("Rejected /api/trigger-call with a wrong X-Trigger-Secret");
+    return res.status(403).json({ error: "Invalid trigger secret" });
+  }
+  next();
+};
+
+router.post("/trigger-call", requireTriggerSecret, async (req, res) => {
   const { to, businessSlug, archetype, callerName, source, initialIssue } = req.body ?? {};
   if (typeof to !== "string" || !phonePattern.test(to)) return res.status(400).json({ error: "to must be an E.164 phone number" });
   if (source !== "demo_form" && source !== "sms") return res.status(400).json({ error: "source must be demo_form or sms" });
