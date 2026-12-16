@@ -70,10 +70,15 @@ function triggerPerMinute(): number {
   return TRIGGER_PER_MINUTE;
 }
 const triggerPerMinuteLimit = triggerPerMinute();
-const triggerLimiter = new SlidingWindowLimiter([
+const callLimits = [
   { windowMs: 60_000, max: triggerPerMinuteLimit },
   { windowMs: 24 * 60 * 60_000, max: TRIGGER_PER_DAY },
-]);
+];
+// Two limiters with the same caps: one for /api/trigger-call, one for the SMS DEMO call-back.
+// Kept separate so a burst of public DEMO texts cannot lock the operator out of trigger-call and
+// a script hammering trigger-call cannot block QR-code demos. Combined worst case: 40 calls/day.
+const triggerLimiter = new SlidingWindowLimiter(callLimits);
+const smsCallbackLimiter = new SlidingWindowLimiter(callLimits);
 const triggerRateLimit: RequestHandler = (_req, res, next) => {
   const result = triggerLimiter.take();
   if (result.ok) return next();
@@ -83,16 +88,17 @@ const triggerRateLimit: RequestHandler = (_req, res, next) => {
 };
 
 // Destination allowlist: comma-separated E.164 prefixes, default +1813,+1727 (Tampa Bay).
-// Set to an empty value to refuse every destination.
+// Applies to /api/trigger-call and to the SMS DEMO call-back. Empty value refuses every number.
 const allowedPrefixes = (process.env.STLV_TRIGGER_ALLOWED_PREFIXES ?? "+1813,+1727")
   .split(",").map(prefix => prefix.trim()).filter(prefix => /^\+\d{1,14}$/.test(prefix));
+const isAllowedDestination = (number: string) => allowedPrefixes.some(prefix => number.startsWith(prefix));
 export const triggerConfigSummary = () =>
-  `trigger-call: allowed prefixes [${allowedPrefixes.join(", ") || "none"}], limits ${triggerPerMinuteLimit}/min and ${TRIGGER_PER_DAY}/day`;
+  `trigger-call and SMS call-back: allowed prefixes [${allowedPrefixes.join(", ") || "none"}], limits ${triggerPerMinuteLimit}/min and ${TRIGGER_PER_DAY}/day each`;
 
 router.post("/trigger-call", requireTriggerSecret, triggerRateLimit, async (req, res) => {
   const { to, businessSlug, archetype, callerName, source, initialIssue } = req.body ?? {};
   if (typeof to !== "string" || !phonePattern.test(to)) return res.status(400).json({ error: "to must be an E.164 phone number" });
-  if (!allowedPrefixes.some(prefix => to.startsWith(prefix))) {
+  if (!isAllowedDestination(to)) {
     console.warn(`Refused /api/trigger-call to ${to.slice(0, 4)}… (outside STLV_TRIGGER_ALLOWED_PREFIXES); no call placed`);
     return res.status(403).json({ error: "Destination number is not allowed" });
   }
@@ -104,8 +110,14 @@ router.post("/trigger-call", requireTriggerSecret, triggerRateLimit, async (req,
 
 // Only a text whose first word is the demo keyword (DEMO_KEYWORD, default "DEMO", any case)
 // starts a call-back. Other texts get an empty TwiML reply and no call.
+// Order: signature (middleware, 403) -> keyword -> allowlist -> rate limit -> call. The allowlist
+// and rate-limit refusals answer with a TwiML <Message> (HTTP 200) built by the Twilio helper,
+// which escapes the text; no REST message send and no call.
 const demoKeyword = (process.env.DEMO_KEYWORD || "DEMO").trim().toUpperCase();
 const firstWord = (text: string) => text.trim().toUpperCase().match(/^[A-Z0-9]+/)?.[0] ?? "";
+const SMS_NOT_ALLOWED_REPLY = "Thanks! This demo is only available for Tampa Bay numbers right now.";
+const SMS_BUSY_REPLY = "Sorry, the demo is busy right now. Please try again shortly.";
+const twimlMessage = (text: string) => { const reply = new twilio.twiml.MessagingResponse(); reply.message(text); return reply.toString(); };
 
 router.post("/sms-inbound", validateTwilioSignature, async (req, res) => {
   try {
@@ -115,6 +127,14 @@ router.post("/sms-inbound", validateTwilioSignature, async (req, res) => {
     if (firstWord(body) !== demoKeyword) {
       console.info(`Inbound SMS without the ${demoKeyword} keyword; no call placed`);
       return res.type("text/xml").send("<Response></Response>");
+    }
+    if (!isAllowedDestination(to)) {
+      console.warn(`DEMO text from ${to.slice(0, 4)}… is outside STLV_TRIGGER_ALLOWED_PREFIXES; replied, no call placed`);
+      return res.type("text/xml").send(twimlMessage(SMS_NOT_ALLOWED_REPLY));
+    }
+    if (!smsCallbackLimiter.take().ok) {
+      console.warn("Rate-limited DEMO text call-back; replied, no call placed");
+      return res.type("text/xml").send(twimlMessage(SMS_BUSY_REPLY));
     }
     const result = await startCall({ to, source: "sms", initialIssue: body.slice(0, 1000), archetype: process.env.DEFAULT_ARCHETYPE || "residential_trades" });
     res.type("text/xml").send("<Response></Response>");

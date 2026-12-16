@@ -48,7 +48,7 @@ Expose local port 3000 with a tunnel. Configure the Twilio number's incoming-mes
 | `SERPER_API_KEY` / `SERPAPI_KEY` | Optional; only `npm run scrape-ads` uses them |
 | `DEMO_KEYWORD` | Keyword that starts a call-back from an inbound text (default `DEMO`) |
 | `STLV_TRIGGER_SECRET` | Shared secret for `POST /api/trigger-call`, sent as the `X-Trigger-Secret` header. If unset, the route refuses every request |
-| `STLV_TRIGGER_ALLOWED_PREFIXES` | Non-secret. Comma-separated E.164 prefixes `/api/trigger-call` may dial (default `+1813,+1727`). Empty value refuses every number |
+| `STLV_TRIGGER_ALLOWED_PREFIXES` | Non-secret. Comma-separated E.164 prefixes that `/api/trigger-call` and the SMS DEMO call-back may dial (default `+1813,+1727`). Empty value refuses every number |
 | `TWILIO_VALIDATE_SIGNATURE` | Twilio signature check, on unless set to exactly `false` (only for local experiments) |
 
 Set secrets in your deployment environment; never commit `.env`.
@@ -77,6 +77,16 @@ The access token comes from `BWS_ACCESS_TOKEN`, then `~/.config/bws/access-token
 
 Only a text whose first word is `DEMO_KEYWORD` (default `DEMO`, any case, so `demo` or `Demo please` both count) starts the call-back. Any other text gets an empty TwiML reply and no call, so a stray text never rings someone back. Twilio's built-in STOP and HELP handling is unchanged.
 
+`/api/sms-inbound` checks, in order:
+
+1. Twilio signature. Missing or invalid: `403`.
+2. Keyword. Not the demo keyword: `200` with an empty `<Response/>`, no call.
+3. Sender allowlist (`STLV_TRIGGER_ALLOWED_PREFIXES`, default `+1813,+1727`). Outside it: `200` with the TwiML reply "Thanks! This demo is only available for Tampa Bay numbers right now.", no call.
+4. Rate limit: 3 per minute and 20 per rolling 24 hours for DEMO call-backs, in memory. Over it: `200` with the TwiML reply "Sorry, the demo is busy right now. Please try again shortly.", no call. Only texts that pass steps 1 to 3 count.
+5. The call-back.
+
+The replies are TwiML `<Message>` elements in the webhook response, built with the Twilio helper (which escapes the text). The app makes no REST message send, but Twilio delivers the reply as a normal outbound SMS, billed as one. The SMS call-back has its own limiter with the same caps as `/api/trigger-call`, so public texts cannot use up the operator's trigger quota and the reverse. Together they allow at most 40 calls a day.
+
 To print a QR code for in-person demos:
 
 ```sh
@@ -92,12 +102,12 @@ The QR encodes `sms:<TWILIO_PHONE_NUMBER>?body=<DEMO_KEYWORD>`, so scanning it o
 
 ## Endpoints
 
-- `POST /api/sms-inbound`: Twilio incoming-message webhook; starts the outbound call for an inbound SMS that starts with the demo keyword.
+- `POST /api/sms-inbound`: Twilio incoming-message webhook; starts the outbound call for an inbound SMS that starts with the demo keyword, from an allowed number, within the rate limit (see "Demo keyword and QR code").
 - `POST /api/call-status`: Twilio call status callback; records the result in Convex when configured.
 - `POST /api/trigger-call`: starts a call from a form or script. Requires `X-Trigger-Secret` equal to `STLV_TRIGGER_SECRET` (constant-time compare). Missing header: `401`. Wrong secret: `403`. Secret not configured: `503`. No call is placed in any of these cases.
   - Rate limit: 3 per minute and 20 per rolling 24 hours, in memory, shared by all callers, reset on restart. Only requests that pass the secret check count, including ones later refused by validation or the allowlist. Over the limit: `429` with `Retry-After`.
   - Destination allowlist: `to` must start with one of `STLV_TRIGGER_ALLOWED_PREFIXES` (default `+1813,+1727`), otherwise `403` before any Twilio request.
-  - Test-only: with both `NODE_ENV=test` and `STLV_TEST_TRIGGER_PER_MINUTE=<n>` set, the per-minute limit becomes `n` (logged as `TEST ONLY`). Either one alone is ignored. The per-day limit cannot be changed.
+  - Test-only: with both `NODE_ENV=test` and `STLV_TEST_TRIGGER_PER_MINUTE=<n>` set, the per-minute limit of both `/api/trigger-call` and the SMS call-back becomes `n` (logged as `TEST ONLY`). Either one alone is ignored. The per-day limit cannot be changed.
 - `POST /twiml/conversation-relay`: TwiML that connects a call to ConversationRelay.
 - `GET /health`: health check.
 - `WS /ws/conversation-relay`: receives ConversationRelay events and streams assistant text.
