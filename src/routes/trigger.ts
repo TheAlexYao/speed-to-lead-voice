@@ -4,7 +4,7 @@ import twilio from "twilio";
 import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
 import { validateTwilioSignature } from "../twilio-signature.js";
-import { conversationRelayTwiml } from "../relay.js";
+import { conversationRelayTwiml, relayUrl } from "../relay.js";
 
 const router = Router();
 const phonePattern = /^\+[1-9]\d{7,14}$/;
@@ -24,12 +24,7 @@ async function startCall(input: { to: string; businessSlug?: string; archetype?:
   let leadId: string | undefined;
   if (convex) leadId = await convex.mutation(ref("calls:createLead"), { phone: input.to, name: input.callerName, businessId, source: input.source, initialIssue: input.initialIssue });
   const client = twilio(required("TWILIO_ACCOUNT_SID"), required("TWILIO_AUTH_TOKEN"));
-  const relayBase = process.env.RELAY_WS_URL || `wss://${new URL(base).host}/conversation-relay`;
-  const relay = new URL(relayBase);
-  relay.pathname = "/ws/conversation-relay";
-  if (input.businessSlug) relay.searchParams.set("businessSlug", input.businessSlug);
-  if (input.archetype) relay.searchParams.set("archetype", input.archetype);
-  if (leadId) relay.searchParams.set("leadId", leadId);
+  const relay = relayUrl({ businessSlug: input.businessSlug, archetype: input.archetype, leadId });
   const twiml = conversationRelayTwiml({ url: relay.toString(), welcomeGreeting: input.callerName ? `Hi ${input.callerName}, thanks for reaching out. How can I help?` : "Hi, thanks for reaching out. How can I help?" });
   const call = await client.calls.create({ to: input.to, from: required("TWILIO_PHONE_NUMBER"), twiml, statusCallback: `${base}/api/call-status`, statusCallbackMethod: "POST", statusCallbackEvent: ["completed"] });
   if (convex && leadId) await convex.mutation(ref("calls:logCallStart"), { callSid: call.sid, leadId, businessId, caller: input.to });

@@ -36,6 +36,7 @@ Expose local port 3000 with a tunnel. Configure the Twilio number's incoming-mes
 | --- | --- |
 | `PORT` | HTTP server port (default 3000) |
 | `PUBLIC_BASE_URL` | Public HTTPS origin used by Twilio callbacks and call URLs |
+| `RELAY_WS_URL` | Optional ConversationRelay WebSocket URL. Defaults to `PUBLIC_BASE_URL` with `https` -> `wss` and path `/ws/conversation-relay` |
 | `TWILIO_ACCOUNT_SID` | Twilio account SID |
 | `TWILIO_AUTH_TOKEN` | Twilio auth token; protect as a secret |
 | `TWILIO_PHONE_NUMBER` | E.164 Twilio caller ID |

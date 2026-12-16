@@ -35,7 +35,7 @@ Intended application configuration:
 - `ELEVENLABS_VOICE_ID`: optional ElevenLabs voice for ConversationRelay (`ttsProvider="ElevenLabs"`). Twilio runs the TTS, so no ElevenLabs API key is needed.
 - `CONVEX_DEPLOYMENT`: Convex deployment selector used by Convex tooling/deployment.
 - `NEXT_PUBLIC_CONVEX_URL`: public Convex deployment URL for a browser client if a frontend is introduced. It is public configuration, not a secret.
-- `RELAY_WS_URL`: externally reachable secure WebSocket URL for ConversationRelay; validate TLS and route consistency.
+- `RELAY_WS_URL`: optional externally reachable secure WebSocket URL for ConversationRelay. When unset it is derived from `PUBLIC_BASE_URL` (https -> wss) with path `/ws/conversation-relay` (`relayUrl` in `src/relay.ts`).
 
 Current code also reads `PORT` (default `3000`), `PUBLIC_BASE_URL` (constructs Twilio webhook/call URLs), `CEREBRAS_MODEL` (default `llama-3.3-70b`), and `CONVEX_URL` (currently only checked/logged, not used to persist data). Reconcile these legacy variables with the intended contracts when changing configuration; avoid silently maintaining conflicting URL or deployment sources. Keep `.env` out of Git, use `.env.example` only for non-secret placeholders, and set production secrets in the host and Convex environment configuration as appropriate.
 

@@ -14,3 +14,25 @@ export function conversationRelayTwiml(opts: { url: string; welcomeGreeting: str
   });
   return twiml.toString();
 }
+
+export const RELAY_PATH = "/ws/conversation-relay";
+
+// The ConversationRelay WebSocket URL Twilio connects to. RELAY_WS_URL wins when set; otherwise it
+// is derived from PUBLIC_BASE_URL (https -> wss, http -> ws for local runs). The path is always
+// RELAY_PATH. Optional query params (businessSlug, archetype, leadId) ride along in the URL.
+export function relayUrl(params: Record<string, string | undefined> = {}): URL {
+  let url: URL;
+  if (process.env.RELAY_WS_URL) {
+    url = new URL(process.env.RELAY_WS_URL);
+  } else {
+    const base = process.env.PUBLIC_BASE_URL;
+    if (!base) throw new Error("Missing PUBLIC_BASE_URL (needed to derive the relay WebSocket URL)");
+    url = new URL(base);
+    url.protocol = url.protocol === "http:" ? "ws:" : "wss:";
+  }
+  url.pathname = RELAY_PATH;
+  url.search = "";
+  url.hash = "";
+  for (const [key, value] of Object.entries(params)) if (value) url.searchParams.set(key, value);
+  return url;
+}
