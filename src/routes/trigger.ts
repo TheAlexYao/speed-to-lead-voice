@@ -1,0 +1,75 @@
+import { Router } from "express";
+import twilio from "twilio";
+import { ConvexHttpClient } from "convex/browser";
+import { makeFunctionReference } from "convex/server";
+
+const router = Router();
+const phonePattern = /^\+[1-9]\d{7,14}$/;
+const ref = (name: string) => makeFunctionReference<"mutation", any, any>(name);
+function required(key: string) { const value = process.env[key]; if (!value) throw new Error(`Missing ${key}`); return value; }
+function convexClient() { const url = process.env.CONVEX_URL || process.env.NEXT_PUBLIC_CONVEX_URL; return url ? new ConvexHttpClient(url) : undefined; }
+function verifyTwilio(req: import("express").Request) {
+  if (process.env.TWILIO_VALIDATE_SIGNATURE !== "true") return;
+  const signature = req.header("x-twilio-signature") || "";
+  const token = required("TWILIO_AUTH_TOKEN");
+  const url = `${required("PUBLIC_BASE_URL").replace(/\/$/, "")}${req.originalUrl}`;
+  if (!twilio.validateRequest(token, signature, url, req.body)) throw new Error("Invalid Twilio signature");
+}
+
+async function startCall(input: { to: string; businessSlug?: string; archetype?: string; callerName?: string; source: string; initialIssue?: string }) {
+  const base = required("PUBLIC_BASE_URL").replace(/\/$/, "");
+  const convex = convexClient();
+  let businessId: string | undefined;
+  if (convex && input.businessSlug) {
+    const business = await convex.query(ref("businesses:getBySlug"), { slug: input.businessSlug });
+    businessId = business?._id;
+  }
+  let leadId: string | undefined;
+  if (convex) leadId = await convex.mutation(ref("calls:createLead"), { phone: input.to, name: input.callerName, businessId, source: input.source, initialIssue: input.initialIssue });
+  const client = twilio(required("TWILIO_ACCOUNT_SID"), required("TWILIO_AUTH_TOKEN"));
+  const relayBase = process.env.RELAY_WS_URL || `wss://${new URL(base).host}/conversation-relay`;
+  const relay = new URL(relayBase);
+  relay.pathname = "/ws/conversation-relay";
+  if (input.businessSlug) relay.searchParams.set("businessSlug", input.businessSlug);
+  if (input.archetype) relay.searchParams.set("archetype", input.archetype);
+  if (leadId) relay.searchParams.set("leadId", leadId);
+  const twiml = new twilio.twiml.VoiceResponse();
+  twiml.connect().conversationRelay({ url: relay.toString(), welcomeGreeting: input.callerName ? `Hi ${input.callerName}, thanks for reaching out. How can I help?` : "Hi, thanks for reaching out. How can I help?" });
+  const call = await client.calls.create({ to: input.to, from: required("TWILIO_PHONE_NUMBER"), twiml: twiml.toString(), statusCallback: `${base}/api/call-status`, statusCallbackMethod: "POST", statusCallbackEvent: ["completed"] });
+  if (convex && leadId) await convex.mutation(ref("calls:logCallStart"), { callSid: call.sid, leadId, businessId, caller: input.to });
+  return { callSid: call.sid, leadId };
+}
+
+router.post("/trigger-call", async (req, res) => {
+  const { to, businessSlug, archetype, callerName, source, initialIssue } = req.body ?? {};
+  if (typeof to !== "string" || !phonePattern.test(to)) return res.status(400).json({ error: "to must be an E.164 phone number" });
+  if (source !== "demo_form" && source !== "sms") return res.status(400).json({ error: "source must be demo_form or sms" });
+  if (!businessSlug && !archetype) return res.status(400).json({ error: "businessSlug or archetype is required" });
+  try { res.status(202).json(await startCall({ to, businessSlug, archetype, callerName, source, initialIssue })); }
+  catch (error) { console.error("Trigger call failed", error); res.status(500).json({ error: "Unable to start call" }); }
+});
+
+router.post("/sms-inbound", async (req, res) => {
+  try {
+    verifyTwilio(req);
+    const to = String(req.body?.From ?? "");
+    const body = String(req.body?.Body ?? "");
+    if (!phonePattern.test(to)) return res.status(400).send("Invalid sender number");
+    const result = await startCall({ to, source: "sms", initialIssue: body.slice(0, 1000), archetype: process.env.DEFAULT_ARCHETYPE || "residential_trades" });
+    res.type("text/xml").send("<Response></Response>");
+    console.info("Outbound call initiated", result.callSid);
+  } catch (error) { console.error("Inbound SMS processing failed", error); res.status(500).send("Unable to initiate call"); }
+});
+
+router.post("/call-status", async (req, res) => {
+  try {
+    verifyTwilio(req);
+    const convex = convexClient();
+    if (convex && req.body?.CallSid) {
+      await convex.mutation(ref("calls:completeCall"), { callSid: String(req.body.CallSid), status: String(req.body.CallStatus || "completed"), durationSeconds: Number(req.body.CallDuration) || undefined, recordingUrl: req.body.RecordingUrl ? String(req.body.RecordingUrl) : undefined });
+    }
+    res.sendStatus(204);
+  } catch (error) { console.error("Call status callback failed", error); res.sendStatus(500); }
+});
+
+export default router;
