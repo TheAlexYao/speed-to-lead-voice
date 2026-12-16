@@ -5,7 +5,7 @@ A starter service that turns inbound lead SMS into an immediate outbound voice c
 ## Architecture
 
 1. Twilio posts inbound SMS events to `POST /api/sms-inbound`.
-2. The handler records the lead/call in Convex and uses the Twilio REST API to place an outbound call to the sender.
+2. If the text's first word is the demo keyword (`DEMO` by default), the handler records the lead/call in Convex and uses the Twilio REST API to place an outbound call to the sender.
 3. The outbound call connects to the ConversationRelay WebSocket at `/ws/conversation-relay`. ConversationRelay manages the call audio and streams caller speech as text.
 4. The WebSocket handler sends Cerebras-generated response text back to the relay. ConversationRelay speaks it with ElevenLabs (`ttsProvider="ElevenLabs"`, voice from `ELEVENLABS_VOICE_ID`; see `src/relay.ts`). Twilio runs the ElevenLabs TTS, so the app needs no ElevenLabs API key.
 
@@ -43,6 +43,7 @@ Expose local port 3000 with a tunnel. Configure the Twilio number's incoming-mes
 | `CEREBRAS_MODEL` | Cerebras model (default `llama-3.3-70b`) |
 | `ELEVENLABS_VOICE_ID` | Optional ElevenLabs voice for ConversationRelay, e.g. `UgBBYS2sOqTuMpoF3BR0` or the full `VOICE_ID-MODEL-SPEED_STABILITY_SIMILARITY` form |
 | `CONVEX_URL` | Convex deployment URL |
+| `DEMO_KEYWORD` | Keyword that starts a call-back from an inbound text (default `DEMO`) |
 | `STLV_TRIGGER_SECRET` | Shared secret for `POST /api/trigger-call`, sent as the `X-Trigger-Secret` header. If unset, the route refuses every request |
 | `TWILIO_VALIDATE_SIGNATURE` | Twilio signature check, on by default; set to `false` only for local experiments |
 
@@ -66,13 +67,26 @@ Set secrets in your deployment environment; never commit `.env`.
 
 The access token comes from `BWS_ACCESS_TOKEN`, then `~/.config/bws/access-token`, then the macOS Keychain item `bws-access-token`. Set `BWS_PROJECT_ID` to read from one project only. The wrapper prints variable names, never values. Secret JSON reaches `jq` through a pipe, and `BWS_ACCESS_TOKEN` is removed from the environment before the wrapped command starts.
 
+## Demo keyword and QR code
+
+Only a text whose first word is `DEMO_KEYWORD` (default `DEMO`, any case, so `demo` or `Demo please` both count) starts the call-back. Any other text gets an empty TwiML reply and no call, so a stray text never rings someone back. Twilio's built-in STOP and HELP handling is unchanged.
+
+To print a QR code for in-person demos:
+
+```sh
+npm run demo-qr                # writes demo-qr.png
+npm run demo-qr -- out/qr.png  # custom path
+```
+
+The QR encodes `sms:<TWILIO_PHONE_NUMBER>?body=<DEMO_KEYWORD>`, so scanning it opens a text to the demo number with the keyword filled in. The script reads `TWILIO_PHONE_NUMBER` and `DEMO_KEYWORD` from the environment or `.env` (to pull the number from BWS: `bash scripts/with-bws-env.sh npm run demo-qr`). `demo-qr.png` is git-ignored.
+
 ## Convex schema
 
 `businesses` stores business profile/configuration and is indexed by name. `calls` stores caller number, business reference, status, and timestamps and is indexed by caller. See `convex/schema.ts`. The Convex functions in `convex/` are type-checked and deployed by the Convex CLI (`npx convex dev`, which also writes `convex/_generated/`), so `npm run build` compiles only `src/` and `scripts/`.
 
 ## Endpoints
 
-- `POST /api/sms-inbound`: Twilio incoming-message webhook; starts the outbound call for an inbound SMS.
+- `POST /api/sms-inbound`: Twilio incoming-message webhook; starts the outbound call for an inbound SMS that starts with the demo keyword.
 - `POST /api/call-status`: Twilio call status callback; records the result in Convex when configured.
 - `POST /api/trigger-call`: starts a call from a form or script. Requires `X-Trigger-Secret` equal to `STLV_TRIGGER_SECRET` (constant-time compare). Missing header: `401`. Wrong secret: `403`. Secret not configured: `503`. No call is placed in any of these cases.
 - `POST /twiml/conversation-relay`: TwiML that connects a call to ConversationRelay.
@@ -98,3 +112,4 @@ Use TLS, keep Twilio signature validation on, apply rate limits and idempotency,
 - `npm run dev` — development server
 - `npm run build` — TypeScript build
 - `npm start` — run compiled server
+- `npm run demo-qr` — write the demo QR code PNG

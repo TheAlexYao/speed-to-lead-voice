@@ -64,11 +64,20 @@ router.post("/trigger-call", requireTriggerSecret, async (req, res) => {
   catch (error) { console.error("Trigger call failed", error); res.status(500).json({ error: "Unable to start call" }); }
 });
 
+// Only a text whose first word is the demo keyword (DEMO_KEYWORD, default "DEMO", any case)
+// starts a call-back. Other texts get an empty TwiML reply and no call.
+const demoKeyword = (process.env.DEMO_KEYWORD || "DEMO").trim().toUpperCase();
+const firstWord = (text: string) => text.trim().toUpperCase().match(/^[A-Z0-9]+/)?.[0] ?? "";
+
 router.post("/sms-inbound", validateTwilioSignature, async (req, res) => {
   try {
     const to = String(req.body?.From ?? "");
     const body = String(req.body?.Body ?? "");
     if (!phonePattern.test(to)) return res.status(400).send("Invalid sender number");
+    if (firstWord(body) !== demoKeyword) {
+      console.info(`Inbound SMS without the ${demoKeyword} keyword; no call placed`);
+      return res.type("text/xml").send("<Response></Response>");
+    }
     const result = await startCall({ to, source: "sms", initialIssue: body.slice(0, 1000), archetype: process.env.DEFAULT_ARCHETYPE || "residential_trades" });
     res.type("text/xml").send("<Response></Response>");
     console.info("Outbound call initiated", result.callSid);
