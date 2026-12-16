@@ -1,5 +1,7 @@
+import type { IncomingMessage } from "node:http";
 import type { RequestHandler } from "express";
 import twilio from "twilio";
+import { relayUrl } from "./relay.js";
 
 // Twilio signature check for every Twilio-facing HTTP route. On by default; the only way to
 // turn it off is TWILIO_VALIDATE_SIGNATURE=false (for local experiments only).
@@ -23,3 +25,19 @@ export const validateTwilioSignature: RequestHandler = (req, res, next) => {
   }
   next();
 };
+
+// ConversationRelay sends X-Twilio-Signature on the WebSocket handshake (Twilio docs: "Conversation
+// Relay includes an X-Twilio-Signature header in the initial WebSocket handshake request"), signed
+// like a webhook over the URL Twilio was told to connect to, with no body params. We validate the
+// exact URL Twilio requested: the relay origin from relayUrl() (RELAY_WS_URL, or PUBLIC_BASE_URL with
+// https -> wss) plus the request path and query as received. Query params such as businessSlug,
+// archetype and leadId are therefore covered by the signature and cannot be added or changed.
+export function validTwilioUpgrade(request: IncomingMessage): boolean {
+  if (!signatureValidationEnabled()) return true;
+  const authToken = process.env.TWILIO_AUTH_TOKEN;
+  const signature = request.headers["x-twilio-signature"];
+  if (!authToken || typeof signature !== "string" || !signature) return false;
+  let origin: string;
+  try { origin = relayUrl().origin; } catch { return false; }
+  return twilio.validateRequest(authToken, signature, `${origin}${request.url ?? ""}`, {});
+}

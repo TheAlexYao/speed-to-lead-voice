@@ -3,8 +3,8 @@ import express from "express";
 import { createServer } from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
 import triggerRoutes from "./routes/trigger.js";
-import { signatureValidationEnabled, validateTwilioSignature } from "./twilio-signature.js";
-import { conversationRelayTwiml, relayUrl } from "./relay.js";
+import { signatureValidationEnabled, validTwilioUpgrade, validateTwilioSignature } from "./twilio-signature.js";
+import { RELAY_PATH, conversationRelayTwiml, relayUrl } from "./relay.js";
 
 const app = express();
 app.use(express.urlencoded({ extended: false }));
@@ -18,7 +18,12 @@ app.post("/twiml/conversation-relay", validateTwilioSignature, (_req, res) => {
   res.type("text/xml").send(conversationRelayTwiml({ url: relayUrl().toString(), welcomeGreeting: "Hi, thanks for reaching out. How can I help?" }));
 });
 server.on("upgrade", (request, socket, head) => {
-  if (!request.url?.startsWith("/ws/conversation-relay")) return socket.destroy();
+  if ((request.url ?? "").split("?")[0] !== RELAY_PATH) return socket.destroy();
+  // Reject before the WebSocket opens, so an unsigned client never reaches the Cerebras handler.
+  if (!validTwilioUpgrade(request)) {
+    console.warn("Rejected unsigned or invalid ConversationRelay WebSocket handshake");
+    return socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Type: text/plain\r\nContent-Length: 24\r\n\r\nInvalid Twilio signature");
+  }
   wss.handleUpgrade(request, socket, head, ws => wss.emit("connection", ws, request));
 });
 wss.on("connection", (ws: WebSocket, request) => {

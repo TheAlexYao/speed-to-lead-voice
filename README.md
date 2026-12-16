@@ -28,7 +28,7 @@ npx convex dev
 npm run dev
 ```
 
-Expose local port 3000 with a tunnel. Configure the Twilio number's incoming-message webhook to `https://YOUR_HOST/api/sms-inbound` (POST). Set `PUBLIC_BASE_URL` to that HTTPS origin. Calls are initiated using the Twilio REST API and their TwiML points to `wss://YOUR_HOST/conversation-relay`.
+Expose local port 3000 with a tunnel. Configure the Twilio number's incoming-message webhook to `https://YOUR_HOST/api/sms-inbound` (POST). Set `PUBLIC_BASE_URL` to that HTTPS origin. Calls are initiated using the Twilio REST API and their TwiML points to `wss://YOUR_HOST/ws/conversation-relay`.
 
 ## Environment variables
 
@@ -102,7 +102,7 @@ Every Twilio-facing HTTP route (`/api/sms-inbound`, `/api/call-status`, `/twiml/
 - Missing `TWILIO_AUTH_TOKEN` or `PUBLIC_BASE_URL`: `500`, and nothing else runs.
 - `TWILIO_VALIDATE_SIGNATURE=false` turns the check off, for local experiments only. The server logs a warning at startup when it is off.
 
-The WebSocket handshake on `/ws/conversation-relay` is not signature-checked yet.
+The WebSocket handshake on `/ws/conversation-relay` is checked the same way: Twilio sends `X-Twilio-Signature` on the handshake, signed over the URL it connects to with no body params. The server validates the relay origin (`RELAY_WS_URL`, or `PUBLIC_BASE_URL` with `https` -> `wss`) plus the requested path and query, so query params such as `businessSlug` and `leadId` are covered by the signature. A missing or invalid signature gets `HTTP 403` on the upgrade and the socket never opens. `TWILIO_VALIDATE_SIGNATURE=false` turns this off too.
 
 ## Safety and production checklist
 

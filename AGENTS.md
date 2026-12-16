@@ -12,7 +12,7 @@ Twilio-facing HTTP routes check `X-Twilio-Signature` through `src/twilio-signatu
 
 ### ConversationRelay WebSocket
 
-The TwiML endpoint connects a call to `wss://<PUBLIC_BASE_URL host>/conversation-relay`. The HTTP server upgrades that route to a WebSocket, and the handler currently accepts ConversationRelay `prompt` events and replies with a text-token message. Verify current Twilio ConversationRelay protocol documentation and account configuration before changing event shapes, lifecycle handling, or audio playback. Do not send arbitrary audio frames unless the selected Twilio transport explicitly supports them.
+The TwiML endpoint connects a call to `wss://<PUBLIC_BASE_URL host>/ws/conversation-relay`. The HTTP server validates `X-Twilio-Signature` on the handshake (403 otherwise), then upgrades that route to a WebSocket, and the handler currently accepts ConversationRelay `prompt` events and replies with a text-token message. Verify current Twilio ConversationRelay protocol documentation and account configuration before changing event shapes, lifecycle handling, or audio playback. Do not send arbitrary audio frames unless the selected Twilio transport explicitly supports them.
 
 ### LLM and voice generation
 
