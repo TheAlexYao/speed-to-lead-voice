@@ -46,6 +46,7 @@ Expose local port 3000 with a tunnel. Configure the Twilio number's incoming-mes
 | `CONVEX_URL` | Convex deployment URL |
 | `DEMO_KEYWORD` | Keyword that starts a call-back from an inbound text (default `DEMO`) |
 | `STLV_TRIGGER_SECRET` | Shared secret for `POST /api/trigger-call`, sent as the `X-Trigger-Secret` header. If unset, the route refuses every request |
+| `STLV_TRIGGER_ALLOWED_PREFIXES` | Non-secret. Comma-separated E.164 prefixes `/api/trigger-call` may dial (default `+1813,+1727`). Empty value refuses every number |
 | `TWILIO_VALIDATE_SIGNATURE` | Twilio signature check, on by default; set to `false` only for local experiments |
 
 Set secrets in your deployment environment; never commit `.env`.
@@ -90,6 +91,9 @@ The QR encodes `sms:<TWILIO_PHONE_NUMBER>?body=<DEMO_KEYWORD>`, so scanning it o
 - `POST /api/sms-inbound`: Twilio incoming-message webhook; starts the outbound call for an inbound SMS that starts with the demo keyword.
 - `POST /api/call-status`: Twilio call status callback; records the result in Convex when configured.
 - `POST /api/trigger-call`: starts a call from a form or script. Requires `X-Trigger-Secret` equal to `STLV_TRIGGER_SECRET` (constant-time compare). Missing header: `401`. Wrong secret: `403`. Secret not configured: `503`. No call is placed in any of these cases.
+  - Rate limit: 3 per minute and 20 per rolling 24 hours, in memory, shared by all callers, reset on restart. Only requests that pass the secret check count, including ones later refused by validation or the allowlist. Over the limit: `429` with `Retry-After`.
+  - Destination allowlist: `to` must start with one of `STLV_TRIGGER_ALLOWED_PREFIXES` (default `+1813,+1727`), otherwise `403` before any Twilio request.
+  - Test-only: with both `NODE_ENV=test` and `STLV_TEST_TRIGGER_PER_MINUTE=<n>` set, the per-minute limit becomes `n` (logged as `TEST ONLY`). Either one alone is ignored. The per-day limit cannot be changed.
 - `POST /twiml/conversation-relay`: TwiML that connects a call to ConversationRelay.
 - `GET /health`: health check.
 - `WS /ws/conversation-relay`: receives ConversationRelay events and streams assistant text.

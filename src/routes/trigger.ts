@@ -5,6 +5,7 @@ import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
 import { validateTwilioSignature } from "../twilio-signature.js";
 import { conversationRelayTwiml, relayUrl } from "../relay.js";
+import { SlidingWindowLimiter } from "../rate-limit.js";
 
 const router = Router();
 const phonePattern = /^\+[1-9]\d{7,14}$/;
@@ -50,9 +51,51 @@ const requireTriggerSecret: RequestHandler = (req, res, next) => {
   next();
 };
 
-router.post("/trigger-call", requireTriggerSecret, async (req, res) => {
+// Rate limit: 3 calls per minute and 20 per rolling 24 hours, shared across all callers (there is
+// one shared secret). Only requests that pass the secret check are counted, and they are counted
+// before body validation and the allowlist, so a leaked secret cannot probe without spending quota.
+// The per-day limit is fixed. The per-minute limit can be raised only for tests, and only when
+// NODE_ENV=test AND STLV_TEST_TRIGGER_PER_MINUTE are both set; otherwise the default 3 applies.
+const TRIGGER_PER_MINUTE = 3;
+const TRIGGER_PER_DAY = 20;
+function triggerPerMinute(): number {
+  const override = process.env.STLV_TEST_TRIGGER_PER_MINUTE;
+  if (!override) return TRIGGER_PER_MINUTE;
+  const n = Number(override);
+  if (process.env.NODE_ENV === "test" && Number.isInteger(n) && n > 0) {
+    console.warn(`TEST ONLY: /api/trigger-call per-minute limit raised to ${n} (NODE_ENV=test, STLV_TEST_TRIGGER_PER_MINUTE)`);
+    return n;
+  }
+  console.warn(`Ignoring STLV_TEST_TRIGGER_PER_MINUTE (needs NODE_ENV=test and a positive integer); per-minute limit stays ${TRIGGER_PER_MINUTE}`);
+  return TRIGGER_PER_MINUTE;
+}
+const triggerPerMinuteLimit = triggerPerMinute();
+const triggerLimiter = new SlidingWindowLimiter([
+  { windowMs: 60_000, max: triggerPerMinuteLimit },
+  { windowMs: 24 * 60 * 60_000, max: TRIGGER_PER_DAY },
+]);
+const triggerRateLimit: RequestHandler = (_req, res, next) => {
+  const result = triggerLimiter.take();
+  if (result.ok) return next();
+  console.warn("Rate-limited /api/trigger-call");
+  res.set("Retry-After", String(result.retryAfterSeconds));
+  return res.status(429).json({ error: "Too many trigger calls; try again later" });
+};
+
+// Destination allowlist: comma-separated E.164 prefixes, default +1813,+1727 (Tampa Bay).
+// Set to an empty value to refuse every destination.
+const allowedPrefixes = (process.env.STLV_TRIGGER_ALLOWED_PREFIXES ?? "+1813,+1727")
+  .split(",").map(prefix => prefix.trim()).filter(prefix => /^\+\d{1,14}$/.test(prefix));
+export const triggerConfigSummary = () =>
+  `trigger-call: allowed prefixes [${allowedPrefixes.join(", ") || "none"}], limits ${triggerPerMinuteLimit}/min and ${TRIGGER_PER_DAY}/day`;
+
+router.post("/trigger-call", requireTriggerSecret, triggerRateLimit, async (req, res) => {
   const { to, businessSlug, archetype, callerName, source, initialIssue } = req.body ?? {};
   if (typeof to !== "string" || !phonePattern.test(to)) return res.status(400).json({ error: "to must be an E.164 phone number" });
+  if (!allowedPrefixes.some(prefix => to.startsWith(prefix))) {
+    console.warn(`Refused /api/trigger-call to ${to.slice(0, 4)}… (outside STLV_TRIGGER_ALLOWED_PREFIXES); no call placed`);
+    return res.status(403).json({ error: "Destination number is not allowed" });
+  }
   if (source !== "demo_form" && source !== "sms") return res.status(400).json({ error: "source must be demo_form or sms" });
   if (!businessSlug && !archetype) return res.status(400).json({ error: "businessSlug or archetype is required" });
   try { res.status(202).json(await startCall({ to, businessSlug, archetype, callerName, source, initialIssue })); }

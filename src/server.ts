@@ -2,7 +2,7 @@ import "dotenv/config";
 import express from "express";
 import { createServer } from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
-import triggerRoutes from "./routes/trigger.js";
+import triggerRoutes, { triggerConfigSummary } from "./routes/trigger.js";
 import { signatureValidationEnabled, validTwilioUpgrade, validateTwilioSignature } from "./twilio-signature.js";
 import { RELAY_PATH, conversationRelayTwiml, relayUrl } from "./relay.js";
 
@@ -65,5 +65,6 @@ async function generateResponse(userText: string): Promise<string> {
 const port = Number(process.env.PORT || 3000);
 server.listen(port, () => {
   console.log(`Listening on ${port}`);
+  console.log(triggerConfigSummary());
   if (!signatureValidationEnabled()) console.warn("WARNING: TWILIO_VALIDATE_SIGNATURE=false, Twilio webhook signatures are NOT checked");
 });
