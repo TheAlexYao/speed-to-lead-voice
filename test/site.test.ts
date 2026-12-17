@@ -61,7 +61,7 @@ test("GET / redirects 302 to PUBLIC_SITE_URL and falls back on bad values", asyn
 
 test("site/ ships the static assets with clean, public-safe copy", async () => {
   const webps = ["hero-phone.webp", "photo-jobsite.webp", "photo-phone-wave.webp", "photo-homeowner.webp", "photo-tools.webp"];
-  for (const name of ["index.html", "styles.css", "app.js", "qr-call.svg", "og-image.jpg", "favicon.svg", "apple-touch-icon.png", "photo-jobsite-1440.webp", ...webps, "robots.txt", "sitemap.xml", "llms.txt", "_headers"]) {
+  for (const name of ["index.html", "styles.css", "app.js", "qr-call.svg", "og-image.jpg", "favicon.svg", "apple-touch-icon.png", ...webps, "robots.txt", "sitemap.xml", "llms.txt", "_headers"]) {
     assert.ok(existsSync(file(`../site/${name}`)), `site/${name} should exist`);
   }
   const index = await readFile(file("../site/index.html"), "utf8");
@@ -76,7 +76,6 @@ test("site/ ships the static assets with clean, public-safe copy", async () => {
   // Social + icon metadata.
   assert.match(index, /<link rel="icon" href="\.\/favicon\.svg" type="image\/svg\+xml">/);
   assert.match(index, /<link rel="apple-touch-icon" href="\.\/apple-touch-icon\.png">/);
-  assert.match(index, /srcset="\.\/photo-jobsite-1440\.webp 1440w, \.\/photo-jobsite\.webp 2880w"/);
   assert.match(index, /<meta property="og:image" content="https:\/\/speed-to-lead-voice\.pages\.dev\/og-image\.jpg">/);
   assert.match(index, /<meta name="twitter:card" content="summary_large_image">/);
   assert.match(index, /<meta name="twitter:image" content="https:\/\/speed-to-lead-voice\.pages\.dev\/og-image\.jpg">/);

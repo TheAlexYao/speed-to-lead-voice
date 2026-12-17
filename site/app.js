@@ -164,12 +164,12 @@
       text: "That sounds urgent, I’ll mark this right away. Are you the homeowner, or able to approve the repair?",
       interruptedAfter: "That sounds urgent, I’ll mark this right away. Are you the homeowner,",
       cutIn: { speaker: "Caller", text: "Yes, I own it, and I already shut the main water off." },
-      intake: { authorized: "Yes, homeowner (main water shut off)" },
+      intake: { authorized: "Yes (main water off)" },
     },
     {
       speaker: "Caller",
       text: "I’m Dana Whitfield, ZIP 33704. Call me at 727-555-0146. Can someone call me back within 30 minutes?",
-      intake: { caller: "Dana Whitfield", phone: "(727) 555-0146", zip: "33704", callback: "Within 30 minutes requested" },
+      intake: { caller: "Dana Whitfield", phone: "(727) 555-0146", zip: "33704", callback: "Within 30 minutes" },
     },
     {
       speaker: "Sarah",
