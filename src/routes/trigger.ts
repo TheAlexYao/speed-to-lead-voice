@@ -1,4 +1,4 @@
-import { Router, type RequestHandler } from "express";
+import { Router, type RequestHandler, type Response } from "express";
 import { createHash, timingSafeEqual } from "node:crypto";
 import twilio from "twilio";
 import { validateTwilioSignature } from "../twilio-signature.js";
@@ -11,6 +11,7 @@ import { convexConfigured, convexMutation, findBusiness, isCallNotFound, normali
 import { callMetadata, maskCaller, metrics, recentCalls, recordError, track } from "../metrics.js";
 import { finishSummary } from "../summary.js";
 import { validCallSid } from "../conversation.js";
+import { publicSiteOrigin } from "../site-url.js";
 
 const router = Router();
 const phonePattern = /^\+[1-9]\d{7,14}$/;
@@ -54,6 +55,34 @@ const requireTriggerSecret: RequestHandler = (req, res, next) => {
 
 router.get("/metrics", requireTriggerSecret, async (_req, res) => res.json(metrics(await recentCalls())));
 router.get("/calls", requireTriggerSecret, async (_req, res) => res.json((await recentCalls()).map(callMetadata)));
+
+// Public, anonymous aggregate counters for the static site. Only these seven fields leave the server:
+// no phone numbers, transcripts, caller IDs, call SIDs or business names.
+function publicStatsHeaders(res: Response) {
+  res.set("Access-Control-Allow-Origin", publicSiteOrigin(process.env.PUBLIC_SITE_URL));
+  res.set("Vary", "Origin");
+  res.set("Cache-Control", "public, max-age=30");
+}
+router.options("/public-stats", (_req, res) => {
+  publicStatsHeaders(res);
+  res.set("Access-Control-Allow-Methods", "GET, OPTIONS");
+  res.set("Access-Control-Allow-Headers", "Content-Type");
+  res.status(204).end();
+});
+router.get("/public-stats", async (_req, res) => {
+  publicStatsHeaders(res);
+  const totals = metrics(await recentCalls());
+  const fallbackRatePct = totals.turnCount ? Math.round((totals.fallbackCount / totals.turnCount) * 1000) / 10 : 0;
+  res.json({
+    status: "ok",
+    totalCalls: totals.totalCalls,
+    completedCalls: totals.completedCalls,
+    turnCount: totals.turnCount,
+    avgLatencyMs: totals.avgLatencyMs,
+    p95LatencyMs: totals.p95LatencyMs,
+    fallbackRatePct,
+  });
+});
 
 // Rate limit: 3 calls per minute and 20 per rolling 24 hours, shared across all callers (there is
 // one shared secret). Only requests that pass the secret check are counted, and they are counted

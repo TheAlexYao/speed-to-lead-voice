@@ -1,4 +1,4 @@
-import { operatorProof, tryConvexMutation } from "./convex.js";
+import { tryConvexMutation } from "./convex.js";
 import { chat } from "./llm.js";
 import { recordError, redactNumbers, track } from "./metrics.js";
 import { sanitizeField } from "./prompts.js";
@@ -51,7 +51,7 @@ export async function finishSummary(callSid: string, closing?: () => Promise<str
   pending.add(callSid);
   try {
     const local = await drain?.();
-    const saved = await tryConvexMutation("calls:claimSummary", { callSid, ...operatorProof(callSid) });
+    const saved = await tryConvexMutation("calls:claimSummary", { callSid });
     if (saved === null) return; // already summarized or claimed by another worker
     const transcript = local || (typeof saved === "string" && saved);
     if (!transcript) return;

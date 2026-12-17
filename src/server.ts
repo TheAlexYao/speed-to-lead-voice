@@ -8,11 +8,14 @@ import { signatureValidationEnabled, validTwilioUpgrade, validateTwilioSignature
 import { RELAY_PATH, conversationRelayTwiml, relayUrl } from "./relay.js";
 import { inboundGreeting, knownArchetype } from "./prompts.js";
 import { callSidFromEvent, markInterrupted, validCallSid, type ChatMessage, type RelayEvent } from "./conversation.js";
-import { findBusiness, normalizeSlug, seededBusinesses, tryConvexMutation } from "./convex.js";
+import { findBusiness, findBusinessByPhone, normalizeSlug, seededBusinesses, tryConvexMutation } from "./convex.js";
 import { PhoneSession } from "./session.js";
 import { maskCaller, recordError, track, turnStats } from "./metrics.js";
 import { finishSummary, registerCall } from "./summary.js";
+import { DEFAULT_PUBLIC_SITE_URL, publicSiteUrl } from "./site-url.js";
 import type { Telemetry } from "./llm.js";
+
+export { DEFAULT_PUBLIC_SITE_URL, publicSiteUrl };
 
 // Fail fast: every Twilio signature check and every call URL depends on these two.
 const missingEnv = ["TWILIO_AUTH_TOKEN", "PUBLIC_BASE_URL"].filter(key => !process.env[key]?.trim());
@@ -27,20 +30,6 @@ try {
   process.exit(1);
 }
 
-// Where bare GET / sends visitors: the public marketing site. Any value that is not an http(s)
-// URL falls back to the hosted site, so a typo in the env var cannot break the root route.
-export const DEFAULT_PUBLIC_SITE_URL = "https://speed-to-lead-voice.pages.dev";
-export function publicSiteUrl(raw: string | undefined): string {
-  const value = raw?.trim();
-  if (!value) return DEFAULT_PUBLIC_SITE_URL;
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:" ? url.toString() : DEFAULT_PUBLIC_SITE_URL;
-  } catch {
-    return DEFAULT_PUBLIC_SITE_URL;
-  }
-}
-
 const app = express();
 app.use(express.urlencoded({ extended: false }));
 app.use(express.json());
@@ -50,13 +39,14 @@ const wss = new WebSocketServer({ noServer: true });
 app.get("/", (_req, res) => res.redirect(302, publicSiteUrl(process.env.PUBLIC_SITE_URL)));
 app.get("/dashboard", (_req, res) => res.sendFile(fileURLToPath(new URL("./dashboard.html", import.meta.url))));
 app.get("/health", (_req, res) => res.json({ ok: true }));
-// Inbound calls to the demo number. DEMO_BUSINESS_SLUG pins the line to one business; without it (or
-// when that profile cannot be loaded) the caller gets the walk-up demo.
+// Inbound calls route by the dialed Twilio number (req.body.To), then DEMO_BUSINESS_SLUG, then the
+// walk-up demo. A number or slug that matches no profile falls through to the next rule.
 app.post("/twiml/conversation-relay", validateTwilioSignature, async (req, res) => {
   try {
     const callSid = validCallSid(req.body?.CallSid);
     const from = String(req.body?.From ?? "");
-    const business = await findBusiness(normalizeSlug(process.env.DEMO_BUSINESS_SLUG));
+    const business = (await findBusinessByPhone(typeof req.body?.To === "string" ? req.body.To : undefined))
+      ?? (await findBusiness(normalizeSlug(process.env.DEMO_BUSINESS_SLUG)));
     if (!business) void seededBusinesses();
     if (callSid) track(callSid, { caller: maskCaller(from), businessName: business?.name });
     if (callSid) void tryConvexMutation("calls:logCallStart", { callSid, businessId: business?._id, caller: /^\+[1-9]\d{7,14}$/.test(from) ? from : undefined });

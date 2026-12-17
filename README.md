@@ -1,6 +1,8 @@
 # Speed to Lead Voice
 
-A starter service that turns inbound lead SMS into an immediate outbound voice conversation. Built around Twilio, ConversationRelay (with ElevenLabs voices), Cerebras, Gemini, and Convex.
+A starter service that turns inbound lead SMS into an immediate outbound voice conversation. Built around Twilio, ConversationRelay (with ElevenLabs voices), Cerebras, Fireworks, Gemini, and Convex.
+
+Live demo site: https://speed-to-lead-voice.pages.dev (static Cloudflare Pages build of `site/`). The voice server redirects bare `GET /` there, serves the operator console at `/dashboard`, and exposes the Twilio webhooks and API under `/api` and `/twiml`.
 
 ## Architecture
 
@@ -14,7 +16,7 @@ A starter service that turns inbound lead SMS into an immediate outbound voice c
 - Node.js 20+
 - A public HTTPS endpoint and WSS endpoint (ngrok for local development)
 - Twilio account, voice-capable number, and credentials
-- Cerebras and Gemini API keys for full failover
+- Cerebras API key, plus optional Fireworks and Gemini keys for failover
 - Optional: an ElevenLabs voice ID (Twilio's default ElevenLabs voice is used without one)
 - Convex deployment
 
@@ -42,11 +44,12 @@ Expose local port 3000 with a tunnel. Configure the Twilio number's incoming-mes
 | `TWILIO_PHONE_NUMBER` | E.164 Twilio caller ID |
 | `CEREBRAS_API_KEY` | Cerebras API key |
 | `CEREBRAS_MODEL` | Cerebras model (default `gpt-oss-120b`) |
-| `GEMINI_API_KEY` / `GEMINI_MODEL` | Fallback API key and model (default `gemini-4-hydrogen`) |
+| `FIREWORKS_API_KEY` / `FIREWORKS_MODEL` | Optional first fallback. When set, a failed Cerebras turn tries Fireworks before Gemini (default model `deepseek-v4p1-flash-1214-ultrafast`) |
+| `GEMINI_API_KEY` / `GEMINI_MODEL` | Optional final fallback API key and model (default `gemini-4-hydrogen`) |
 | `ENABLE_POST_CALL_SMS` | Post-call messaging helpers require exactly `true`. Off by default. Completing a call does not send an SMS. |
 | `ELEVENLABS_VOICE_ID` | Optional ElevenLabs voice for ConversationRelay, e.g. `UgBBYS2sOqTuMpoF3BR0` or the full `VOICE_ID-MODEL-SPEED_STABILITY_SIMILARITY` form |
 | `CONVEX_URL` | Convex deployment URL |
-| `DEMO_BUSINESS_SLUG` | Optional. Pins inbound calls to one Convex business profile. Unset, or no such profile: the walk-up demo |
+| `DEMO_BUSINESS_SLUG` | Optional. Fallback business profile for inbound calls when the dialed Twilio number (`To`) matches no profile. Unset, or no such profile: the walk-up demo |
 | `DEFAULT_ARCHETYPE` | Archetype for SMS-started calls without a business: `residential_trades` (default), `disaster_restoration`, `roofing` or `medspa` |
 | `SERPER_API_KEY` / `SERPAPI_KEY` | Optional for ad scraping. Serper also powers walk-up name searches and failed website lookups. |
 | `DEMO_KEYWORD` | Keyword that starts a call-back from an inbound text (default `DEMO`) |
@@ -81,10 +84,13 @@ The access token comes from `BWS_ACCESS_TOKEN`, then `~/.config/bws/access-token
 
 Prompts, greetings and the spoken-text clean-up live in `src/prompts.ts`. The model gets the last 12 exchanges of the call (`src/conversation.ts`); the first two exchanges are always kept, so a long call does not lose the business name.
 
+Inbound calls to `/twiml/conversation-relay` resolve the business in order: (1) the dialed Twilio number in `req.body.To`, matched against `businesses.twilioPhoneNumber` (index `by_twilio_phone`), (2) `DEMO_BUSINESS_SLUG`, (3) the walk-up demo. Each business profile can set its own `twilioPhoneNumber`, so one deployment can answer for several numbers.
+
 | How the call starts | What the caller hears |
 | --- | --- |
-| Calls the number, `DEMO_BUSINESS_SLUG` unset | Walk-up demo: Sarah asks for a business name or website, then answers as that company |
-| Calls the number, `DEMO_BUSINESS_SLUG=clog-kings` | Sarah answers as that business |
+| Calls a number whose business profile has that `twilioPhoneNumber` | Sarah answers as that business |
+| Calls the number, no matching `twilioPhoneNumber`, `DEMO_BUSINESS_SLUG` unset | Walk-up demo: Sarah asks for a business name or website, then answers as that company |
+| Calls the number, no matching `twilioPhoneNumber`, `DEMO_BUSINESS_SLUG=clog-kings` | Sarah answers as that business |
 | Texts `DEMO clog-kings` | Call-back as that business. An unknown slug gets the standard call-back |
 | Texts `DEMO`, or `/api/trigger-call` with only `archetype` | Call-back using that archetype |
 | `/api/trigger-call` with `businessSlug` | Call-back as that business (`businessSlug` wins over `archetype`) |
@@ -97,7 +103,7 @@ When the caller talks over Sarah, Twilio sends an `interrupt` event and the repl
 
 Walk-up calls check the seeded directory first. Website lookups read up to 200 KB of public HTML, recheck each redirect and allow 3.5 seconds total. With Serper enabled, the server can search for the business name and city or recover from a failed homepage request. It caches up to 200 profiles for an hour. Scraped content is untrusted and may be incomplete.
 
-Cerebras has six seconds to respond. A rate limit, server error, network failure, timeout, empty reply or missing primary key switches that turn to Gemini when configured. Turn latency includes the primary wait. If neither provider returns usable speech, Sarah asks the caller to repeat.
+Cerebras has six seconds to respond. A rate limit, server error, network failure, timeout, empty reply or missing primary key switches that turn to Fireworks when `FIREWORKS_API_KEY` is set (six-second timeout), and then to Gemini when configured. Without a Fireworks key, Gemini is tried directly. Turn latency includes the wait for each earlier tier. If no provider returns usable speech, Sarah asks the caller to repeat.
 
 The relay saves transcript lines in Convex. At socket close or a terminal `POST /api/call-status`, one structured model request extracts urgency and intake details. Configure Twilio's status callback for duration and final status. A P1 rating does not indicate a dispatch.
 
@@ -105,7 +111,7 @@ The relay saves transcript lines in Convex. At socket close or a terminal `POST 
 
 Open `/dashboard` over HTTPS. The page stores the trigger secret in the current tab's session storage. Sign out to clear it. Both `GET /api/metrics` and `GET /api/calls` require `X-Trigger-Secret`. The dashboard covers the most recent 100 calls. It counts model turns and excludes post-call summaries from voice latency. Lookup counters and recent errors are local to the running server.
 
-Deploy the updated schema and functions together before relying on persistence. The voice server signs requests for recent records and transcript recovery with `STLV_TRIGGER_SECRET`. Without a matching value in Convex, the dashboard shows only calls in memory and summaries use the active relay transcript. Convex stores private intake fields and full transcripts. The operator list omits transcripts and masks phone numbers. Treat summaries as sensitive.
+Deploy the updated schema and functions together before relying on persistence. Every Convex call write (`createLead`, `logCallStart`, `appendTranscript`, `completeCall`, `claimSummary`) and the `listRecent` read require a short-lived HMAC-SHA256 proof signed with `STLV_TRIGGER_SECRET`; the shared secret is never sent in Convex arguments. The voice server attaches the proof automatically in `src/convex.ts`, using deterministic scopes (`createLead`, the call SID, `recent`). Unsigned writes throw `Unauthorized`. Without a matching value in Convex, the dashboard shows only calls in memory and summaries use the active relay transcript. Business lookups are signed too, so only the server receives the private `ownerNotificationPhone`; public `getBySlug` and `getByTwilioPhone` responses strip it. Convex stores private intake fields and full transcripts. The operator list omits transcripts and masks phone numbers. Treat summaries as sensitive.
 
 ## Demo keyword and QR code
 
@@ -133,10 +139,13 @@ The QR encodes `sms:<TWILIO_PHONE_NUMBER>?body=<DEMO_KEYWORD>`, so scanning it o
 
 ## Convex schema
 
-`businesses` stores business profile/configuration and is indexed by name. `calls` stores caller number, business reference, status, and timestamps and is indexed by caller. See `convex/schema.ts`. The Convex functions in `convex/` are type-checked and deployed by the Convex CLI (`npx convex dev`, which also writes `convex/_generated/`), so `npm run build` compiles only `src/` and `scripts/`.
+`businesses` stores business profile/configuration and is indexed by name and by `twilioPhoneNumber` (`by_twilio_phone`) for multi-tenant `To`-number routing. `ownerNotificationPhone` is private and is only returned to HMAC-signed lookups. `calls` stores caller number, business reference, status, and timestamps and is indexed by caller. See `convex/schema.ts`. The Convex functions in `convex/` are type-checked and deployed by the Convex CLI (`npx convex dev`, which also writes `convex/_generated/`), so `npm run build` compiles only `src/` and `scripts/`. Shared HMAC verification lives in `convex/auth.ts`.
 
 ## Endpoints
 
+- `GET /`: redirects `302` to `PUBLIC_SITE_URL` (validated http(s), default `https://speed-to-lead-voice.pages.dev`).
+- `GET /dashboard`: operator console (static HTML).
+- `GET /api/public-stats`: CORS-safe anonymous aggregates for the public site: `status`, `totalCalls`, `completedCalls`, `turnCount`, `avgLatencyMs`, `p95LatencyMs`, `fallbackRatePct`. No phone numbers, transcripts, caller IDs, call SIDs or business names. `Access-Control-Allow-Origin` is the validated `PUBLIC_SITE_URL` origin (default `https://speed-to-lead-voice.pages.dev`), with `Vary: Origin` and `Cache-Control: public, max-age=30`. `OPTIONS /api/public-stats` returns `204`.
 - `POST /api/sms-inbound`: Twilio incoming-message webhook; starts the outbound call for an inbound SMS that starts with the demo keyword, from an allowed number, within the rate limit (see "Demo keyword and QR code").
 - `POST /api/call-status`: Twilio call status callback; records the result in Convex when configured.
 - `POST /api/trigger-call`: starts a call from a form or script. Requires `X-Trigger-Secret` equal to `STLV_TRIGGER_SECRET` (constant-time compare). Missing header: `401`. Wrong secret: `403`. Secret not configured: `503`. No call is placed in any of these cases.
@@ -156,6 +165,10 @@ Every Twilio-facing HTTP route (`/api/sms-inbound`, `/api/call-status`, `/twiml/
 - `TWILIO_VALIDATE_SIGNATURE=false` turns the check off, for local experiments only. The server logs a warning at startup when it is off.
 
 The WebSocket handshake on `/ws/conversation-relay` is checked the same way: Twilio sends `X-Twilio-Signature` on the handshake, signed over the URL it connects to with no body params. The server validates the relay origin (`RELAY_WS_URL`, or `PUBLIC_BASE_URL` with `https` -> `wss`) plus the requested path and query, so query params such as `businessSlug` and `leadId` are covered by the signature. A missing or invalid signature gets `HTTP 403` on the upgrade and the socket never opens. `TWILIO_VALIDATE_SIGNATURE=false` turns this off too.
+
+## Buildathon disclosure
+
+The initial scaffold and the v2 live demo commits (`ee5f1bd`, `7ab9e36`, `6f07df1`) were built Dec 16 to 17, 2026 during the build week before enabling Fireworks Nexus. The v3 slice (the static Cloudflare Pages site in `site/`, multi-tenant `To`-number routing, Convex HMAC hardening, optional Fireworks fallback, and `/api/public-stats`) was built using Claude Code routed through Fireworks Nexus Auto (`auto`).
 
 ## Safety and production checklist
 

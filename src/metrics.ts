@@ -1,6 +1,6 @@
 import type { Telemetry } from "./llm.js";
 import { lookupStats } from "./lookup.js";
-import { convexQuery, operatorProof } from "./convex.js";
+import { convexQuery } from "./convex.js";
 
 export interface CallRow {
   callSid: string;
@@ -56,7 +56,7 @@ export function turnStats(turns: Telemetry[]) {
 export async function recentCalls() {
   const byId = new Map<string, CallRow>();
   try {
-    const saved = await convexQuery<CallRow[]>("calls:listRecent", operatorProof("recent"));
+    const saved = await convexQuery<CallRow[]>("calls:listRecent");
     if (Array.isArray(saved)) for (const row of saved) byId.set(row.callSid, row);
   } catch { recordError(); }
   for (const [id, row] of calls) byId.set(id, { ...byId.get(id), ...row });

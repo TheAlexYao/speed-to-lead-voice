@@ -11,6 +11,8 @@ import { WALK_UP_GREETING } from "../src/prompts.js";
 
 type Sent = { kind: string; path?: string; args?: any; body?: any; data?: any };
 const file = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+// Drops the automatically attached HMAC proof fields so tests can compare the payload itself.
+const fields = ({ at, signature, ...rest }: any) => rest;
 
 async function freePort(): Promise<number> {
   const probe = createServer().listen(0, "127.0.0.1");
@@ -44,6 +46,7 @@ async function startServer(t: TestContext, env: Record<string, string> = {}) {
     sent,
     log: () => log,
     get: (path: string, key?: string) => fetch(`http://127.0.0.1:${port}${path}`, { headers: key ? { "X-Trigger-Secret": key } : {} }),
+    options: (path: string) => fetch(`http://127.0.0.1:${port}${path}`, { method: "OPTIONS" }),
     convex: (path: string) => sent.filter(s => s.path === path),
     post: (path: string, form: Record<string, string>, headers: Record<string, string> = {}) =>
       fetch(`http://127.0.0.1:${port}${path}`, { method: "POST", body: new URLSearchParams(form), headers }),
@@ -89,10 +92,13 @@ test("inbound walk-up call: greeting, memory, ordered transcript, recovery from 
   assert.match(last.messages[0].content, /voice of the Speed to Lead AI demo/);
 
   await until(() => server.convex("calls:appendTranscript").length === 6, "transcript");
-  assert.deepEqual(server.convex("calls:logCallStart").map(s => s.args), [{ callSid: "CAinbound", caller: "+17275550100" }]);
-  assert.deepEqual(server.convex("calls:appendTranscript").slice(0, 2).map(s => s.args), [
+  assert.deepEqual(server.convex("calls:logCallStart").map(s => fields(s.args)), [{ callSid: "CAinbound", caller: "+17275550100" }]);
+  assert.deepEqual(server.convex("calls:appendTranscript").slice(0, 2).map(s => fields(s.args)), [
     { callSid: "CAinbound", text: "Caller: Bob's Plumbing" }, { callSid: "CAinbound", text: "Sarah: Okay, you said: Bob's Plumbing" },
   ]);
+  // The server signs every call write with a fresh HMAC proof; the secret itself never leaves it.
+  assert.match(server.convex("calls:logCallStart")[0].args.signature, /^[a-f0-9]{64}$/);
+  assert.equal(server.convex("calls:logCallStart")[0].args.at > 0, true);
   assert.match(server.log(), /turn=3 model=gpt-oss-120b status=200 latency_ms=\d+/);
   assert.doesNotMatch(server.log(), /7275550100|pipe burst/);
 });
@@ -107,7 +113,8 @@ test("inbound call pinned to a business; withheld caller ID is left out", async 
   assert.equal(body.model, "other-model");
   assert.equal(body.reasoning_effort, undefined);
   assert.match(body.messages[0].content, /"business_name": "Clog Kings Plumbing"/);
-  assert.deepEqual(server.convex("calls:logCallStart")[0].args, { callSid: "CApinned", businessId: "biz1" });
+  assert.deepEqual(fields(server.convex("calls:logCallStart")[0].args), { callSid: "CApinned", businessId: "biz1" });
+  assert.match(server.convex("businesses:getBySlug")[0].args.signature, /^[a-f0-9]{64}$/);
 });
 
 test("DEMO <slug> text, plain DEMO text and trigger-call start the right demo", async t => {
@@ -123,6 +130,7 @@ test("DEMO <slug> text, plain DEMO text and trigger-call start the right demo", 
   await until(() => server.convex("calls:appendTranscript").length === 2, "transcript");
   assert.equal(server.convex("calls:appendTranscript")[0].args.callSid, "CAoutbound");
   assert.equal(server.convex("calls:logCallStart")[0].args.businessId, "biz1");
+  assert.match(server.convex("calls:createLead")[0].args.signature, /^[a-f0-9]{64}$/);
 
   assert.equal((await server.post("/api/sms-inbound", { From: "+17275550100", Body: "demo please" })).status, 200);
   assert.match(await twimlFor(1), /archetype=residential_trades/);
@@ -244,6 +252,55 @@ test("seeded walk-up, socket close and callback races produce one summary and ma
   const metrics = await (await server.get("/api/metrics", "s")).json();
   assert.deepEqual([metrics.totalCalls, metrics.completedCalls, metrics.turnCount, metrics.cerebrasCount], [2, 2, 4, 4]);
   assert.doesNotMatch(JSON.stringify(metrics), /CAcloseFirst|caller|transcript|summary/);
+});
+
+test("inbound calls route by To number, then DEMO_BUSINESS_SLUG, then walk-up", async t => {
+  const server = await startServer(t, { DEMO_BUSINESS_SLUG: "clog-kings" });
+  // 1. The dialed Twilio number wins over DEMO_BUSINESS_SLUG.
+  const byTo = await dial(t, await (await server.post("/twiml/conversation-relay", { CallSid: "CAto", From: "+17275550100", To: "+17275550199" })).text(), "CAto");
+  assert.equal(byTo.url.searchParams.get("businessSlug"), "harbor-demo");
+  assert.match(byTo.greeting, /^Thanks for calling Harbor Demo Co/);
+  assert.deepEqual(fields(server.convex("businesses:getByTwilioPhone")[0].args), { twilioPhoneNumber: "+17275550199" });
+  assert.match(server.convex("businesses:getByTwilioPhone")[0].args.signature, /^[a-f0-9]{64}$/);
+
+  // 2. An unknown To falls back to DEMO_BUSINESS_SLUG.
+  const bySlug = await dial(t, await (await server.post("/twiml/conversation-relay", { CallSid: "CAslug", From: "+17275550100", To: "+17275550000" })).text(), "CAslug");
+  assert.equal(bySlug.url.searchParams.get("businessSlug"), "clog-kings");
+
+  // 3. With neither match the caller gets the walk-up demo.
+  const walkUpServer = await startServer(t);
+  const walkUp = await dial(t, await (await walkUpServer.post("/twiml/conversation-relay", { CallSid: "CAwalk", From: "+17275550100", To: "+17275550000" })).text(), "CAwalk");
+  assert.equal(walkUp.greeting, WALK_UP_GREETING);
+  assert.equal(walkUp.url.searchParams.get("businessSlug"), null);
+});
+
+test("GET /api/public-stats returns anonymous aggregates with CORS and cache headers", async t => {
+  const server = await startServer(t);
+  const call = await dial(t, await (await server.post("/twiml/conversation-relay", { CallSid: "CAstats", From: "+19085550796" })).text(), "CAstats");
+  await call.say("Clog Kings in St. Pete", "burst pipe");
+  const res = await server.get("/api/public-stats");
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("access-control-allow-origin"), "https://speed-to-lead-voice.pages.dev");
+  assert.equal(res.headers.get("vary"), "Origin");
+  assert.equal(res.headers.get("cache-control"), "public, max-age=30");
+  const body = await res.json();
+  assert.deepEqual(Object.keys(body).sort(), ["avgLatencyMs", "completedCalls", "fallbackRatePct", "p95LatencyMs", "status", "totalCalls", "turnCount"]);
+  assert.equal(body.status, "ok");
+  assert.equal(body.totalCalls, 1);
+  assert.equal(body.turnCount, 2);
+  assert.equal(typeof body.avgLatencyMs, "number");
+  assert.equal(typeof body.p95LatencyMs, "number");
+  assert.equal(typeof body.fallbackRatePct, "number");
+  assert.doesNotMatch(JSON.stringify(body), /19085550796|CAstats|Clog|Kings|burst|33704|transcript|caller/i);
+
+  const preflight = await server.options("/api/public-stats");
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("access-control-allow-origin"), "https://speed-to-lead-voice.pages.dev");
+  assert.equal(preflight.headers.get("vary"), "Origin");
+  assert.match(preflight.headers.get("access-control-allow-methods") ?? "", /GET/);
+
+  const custom = await startServer(t, { PUBLIC_SITE_URL: "https://example.com/landing" });
+  assert.equal((await custom.get("/api/public-stats")).headers.get("access-control-allow-origin"), "https://example.com");
 });
 
 test("only terminal status may recover a saved transcript after restart", async t => {

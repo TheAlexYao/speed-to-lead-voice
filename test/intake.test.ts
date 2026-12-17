@@ -9,6 +9,7 @@ const messages = [{ role: "user" as const, content: "Hi" }];
 const modelResponse = (content: string) => Response.json({ choices: [{ message: { content } }] });
 process.env.CEREBRAS_API_KEY = "stub";
 process.env.GEMINI_API_KEY = "stub";
+delete process.env.FIREWORKS_API_KEY;
 
 test("429, 5xx, network, timeout, empty reply and missing primary key all use Gemini", async t => {
   let status: number | string;
@@ -32,6 +33,53 @@ test("429, 5xx, network, timeout, empty reply and missing primary key all use Ge
     assert.equal(turnStats([telemetry]).fallbackCount, 1);
   }
   process.env.CEREBRAS_API_KEY = "stub";
+});
+
+test("failover order is Cerebras, then Fireworks when configured, then Gemini", async t => {
+  const calls: string[] = [];
+  let fireworksStatus = 200;
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    const name = url.includes("cerebras") ? "cerebras" : url.includes("fireworks") ? "fireworks" : "gemini";
+    calls.push(name);
+    if (name === "cerebras") return new Response(null, { status: 503 });
+    if (name === "fireworks") {
+      assert.equal(url, "https://api.fireworks.ai/inference/v1/chat/completions");
+      const body = JSON.parse(String(init.body));
+      assert.equal(body.model, "deepseek-v4p1-flash-1214-ultrafast");
+      assert.equal(body.max_tokens, 500);
+      if (fireworksStatus !== 200) return new Response(null, { status: fireworksStatus });
+      return modelResponse("Fireworks reply");
+    }
+    return modelResponse("Gemini reply");
+  });
+
+  // Fireworks succeeds: Gemini is never called.
+  process.env.FIREWORKS_API_KEY = "stub";
+  calls.length = 0;
+  let outcome = await chat(messages);
+  assert.deepEqual(calls, ["cerebras", "fireworks"]);
+  assert.equal(outcome.text, "Fireworks reply");
+  assert.equal(outcome.telemetry.provider, "fireworks");
+  assert.equal(outcome.telemetry.fallbackUsed, true);
+  assert.equal(outcome.telemetry.fallbackReason, "503");
+
+  // Fireworks fails: Gemini is the last tier.
+  calls.length = 0;
+  fireworksStatus = 500;
+  outcome = await chat(messages);
+  assert.deepEqual(calls, ["cerebras", "fireworks", "gemini"]);
+  assert.equal(outcome.text, "Gemini reply");
+  assert.equal(outcome.telemetry.provider, "gemini");
+  assert.equal(outcome.telemetry.fallbackUsed, true);
+  assert.equal(outcome.telemetry.fallbackReason, "503");
+
+  // Fireworks not configured: Gemini is tried directly after Cerebras.
+  delete process.env.FIREWORKS_API_KEY;
+  calls.length = 0;
+  fireworksStatus = 200;
+  outcome = await chat(messages);
+  assert.deepEqual(calls, ["cerebras", "gemini"]);
+  assert.equal(outcome.telemetry.provider, "gemini");
 });
 
 test("permanent primary failure does not retry and no provider body leaks into telemetry", async t => {

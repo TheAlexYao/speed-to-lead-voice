@@ -22,11 +22,26 @@ function withTimeout<T>(work: Promise<T>, label: string): Promise<T> {
   return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
 }
 
+// Deterministic signing scope for each protected Convex function. The server always attaches the
+// short-lived HMAC proof here, so callers never pass a secret or hand-build proof args.
+function scopeFor(name: string, args: Record<string, unknown>): string | undefined {
+  if (name === "calls:createLead") return "createLead";
+  if (name === "calls:listRecent") return "recent";
+  if (name === "businesses:getBySlug") return typeof args.slug === "string" ? args.slug : undefined;
+  if (name === "businesses:getByTwilioPhone") return typeof args.twilioPhoneNumber === "string" ? args.twilioPhoneNumber : undefined;
+  return typeof args.callSid === "string" ? args.callSid : undefined;
+}
+
+function signedArgs(name: string, args: Record<string, unknown>) {
+  const scope = scopeFor(name, args);
+  return scope ? { ...args, ...operatorProof(scope) } : args;
+}
+
 // Runs a Convex mutation; resolves to undefined when Convex is not configured, rejects on failure.
 export async function convexMutation(name: string, args: Record<string, unknown>): Promise<any> {
   const client = convexClient();
   if (!client) return undefined;
-  return withTimeout(client.mutation(makeFunctionReference<"mutation", any, any>(name), args), name);
+  return withTimeout(client.mutation(makeFunctionReference<"mutation", any, any>(name), signedArgs(name, args)), name);
 }
 
 // Convex errors may include arguments such as transcript text. Log only the function name.
@@ -61,7 +76,7 @@ export async function findBusiness(slug: string | undefined): Promise<BusinessPr
   try {
     const client = convexClient(); // throws on a malformed CONVEX_URL, such as a .convex.site address
     if (!client) return undefined;
-    const business = await withTimeout(client.query(makeFunctionReference<"query", any, any>("businesses:getBySlug"), { slug }), "businesses:getBySlug") as BusinessProfile | null;
+    const business = await withTimeout(client.query(makeFunctionReference<"query", any, any>("businesses:getBySlug"), { slug, ...operatorProof(slug) }), "businesses:getBySlug") as BusinessProfile | null;
     if (!business) { profiles.delete(slug); console.warn(`No business profile for slug "${slug}"`); return undefined; }
     profiles.set(slug, { business, at: Date.now() });
     return business;
@@ -71,10 +86,39 @@ export async function findBusiness(slug: string | undefined): Promise<BusinessPr
   }
 }
 
+export function normalizePhone(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const compact = value.trim().replace(/[\s().-]/g, "");
+  if (/^\+\d{7,15}$/.test(compact)) return compact;
+  if (/^\d{10,15}$/.test(compact)) return `+${compact}`;
+  return undefined;
+}
+
+// Routes an inbound call by the Twilio number it was dialed on. Never throws: an unknown number,
+// missing configuration or a Convex failure all return undefined, so the caller can try the next rule.
+const profilesByPhone = new Map<string, { business: BusinessProfile; at: number }>();
+export async function findBusinessByPhone(phone: string | undefined): Promise<BusinessProfile | undefined> {
+  const normalized = normalizePhone(phone);
+  if (!normalized) return undefined;
+  const cached = profilesByPhone.get(normalized);
+  if (cached && Date.now() - cached.at < PROFILE_TTL_MS) return cached.business;
+  try {
+    const client = convexClient();
+    if (!client) return undefined;
+    const business = await withTimeout(client.query(makeFunctionReference<"query", any, any>("businesses:getByTwilioPhone"), { twilioPhoneNumber: normalized, ...operatorProof(normalized) }), "businesses:getByTwilioPhone") as BusinessProfile | null;
+    if (!business) { profilesByPhone.delete(normalized); return undefined; }
+    profilesByPhone.set(normalized, { business, at: Date.now() });
+    return business;
+  } catch (error) {
+    console.warn(`Business lookup for the dialed number failed:`, errorMessage(error).startsWith("Invalid deployment address") ? "Invalid deployment address" : "profile unavailable");
+    return cached?.business;
+  }
+}
+
 export async function convexQuery<T>(name: string, args: Record<string, unknown> = {}) {
   const client = convexClient();
   if (!client) return undefined;
-  return withTimeout(client.query(makeFunctionReference<"query", any, T>(name), args), name);
+  return withTimeout(client.query(makeFunctionReference<"query", any, T>(name), signedArgs(name, args)), name);
 }
 
 // Warm the small directory at relay setup, before the caller starts spelling a name.

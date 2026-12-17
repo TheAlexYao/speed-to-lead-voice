@@ -20,6 +20,9 @@ export interface BusinessProfile {
   hours?: string;
   sourceUrl?: string;
   confidence?: string;
+  // Private fields: only present when the server signs its Convex lookup.
+  ownerNotificationPhone?: string;
+  twilioPhoneNumber?: string;
 }
 
 // ---- Untrusted profile text ----

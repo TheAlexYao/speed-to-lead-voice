@@ -28,9 +28,10 @@ export default defineSchema({
     serviceArea: v.optional(v.string()),
     customPrompt: v.optional(v.string()),
     ownerNotificationPhone: v.optional(v.string()),
+    twilioPhoneNumber: v.optional(v.string()),
     greeting: v.optional(v.string()),
     createdAt: v.number(),
-  }).index("by_slug", ["slug"]).index("by_name", ["name"]),
+  }).index("by_slug", ["slug"]).index("by_name", ["name"]).index("by_twilio_phone", ["twilioPhoneNumber"]),
   prospects: defineTable({
     phone: v.string(),
     name: v.optional(v.string()),

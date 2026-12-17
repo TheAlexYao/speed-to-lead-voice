@@ -1,7 +1,7 @@
 import type { ChatMessage } from "./conversation.js";
 
 export interface Telemetry {
-  provider: "cerebras" | "gemini";
+  provider: "cerebras" | "fireworks" | "gemini";
   model: string;
   status: number | "timeout" | "network" | "unconfigured" | "empty";
   latencyMs: number;
@@ -11,23 +11,37 @@ export interface Telemetry {
 
 type Attempt = Pick<Telemetry, "provider" | "model" | "status"> & { text: string };
 
+const providers = {
+  cerebras: {
+    key: "CEREBRAS_API_KEY", model: "CEREBRAS_MODEL", defaultModel: "gpt-oss-120b",
+    url: "https://api.cerebras.ai/v1/chat/completions", timeoutMs: 6000,
+  },
+  fireworks: {
+    key: "FIREWORKS_API_KEY", model: "FIREWORKS_MODEL", defaultModel: "deepseek-v4p1-flash-1214-ultrafast",
+    url: "https://api.fireworks.ai/inference/v1/chat/completions", timeoutMs: 6000,
+  },
+  gemini: {
+    key: "GEMINI_API_KEY", model: "GEMINI_MODEL", defaultModel: "gemini-4-hydrogen",
+    url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", timeoutMs: 8000,
+  },
+} as const;
+
 async function attempt(provider: Telemetry["provider"], messages: ChatMessage[], schema?: object): Promise<Attempt> {
-  const primary = provider === "cerebras";
-  const model = primary ? process.env.CEREBRAS_MODEL || "gpt-oss-120b" : process.env.GEMINI_MODEL || "gemini-4-hydrogen";
-  const key = primary ? process.env.CEREBRAS_API_KEY : process.env.GEMINI_API_KEY;
+  const config = providers[provider];
+  const model = process.env[config.model] || config.defaultModel;
+  const key = process.env[config.key];
   const base = { provider, model, text: "" };
   if (!key) return { ...base, status: "unconfigured" };
-  const signal = AbortSignal.timeout(primary ? 6000 : 8000);
+  const signal = AbortSignal.timeout(config.timeoutMs);
   try {
     const limit = schema ? 1200 : 500;
-    const url = primary ? "https://api.cerebras.ai/v1/chat/completions" : "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
-    const response = await fetch(url, {
+    const response = await fetch(config.url, {
       method: "POST", signal, redirect: "error",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         model, messages, stream: false,
-        ...(primary ? { max_completion_tokens: limit } : { max_tokens: limit }),
-        ...(!primary || model.startsWith("gpt-oss") ? { reasoning_effort: "low" } : {}),
+        ...(provider === "cerebras" ? { max_completion_tokens: limit } : { max_tokens: limit }),
+        ...(provider === "gemini" || provider === "cerebras" && model.startsWith("gpt-oss") ? { reasoning_effort: "low" } : {}),
         ...(schema ? { response_format: { type: "json_schema", json_schema: { name: "intake", strict: true, schema } } } : {}),
       }),
     });
@@ -43,14 +57,27 @@ async function attempt(provider: Telemetry["provider"], messages: ChatMessage[],
   }
 }
 
+const retryable = (result: Attempt) => typeof result.status !== "number" || result.status === 429 || result.status >= 500;
+
 // One result per logical turn. Latency includes any wait for the primary before a retry.
+// Order: Cerebras, then Fireworks (when configured), then Gemini (when configured).
 export async function chat(messages: ChatMessage[], options: { turn?: number; schema?: object } = {}) {
   const started = performance.now();
   let result = await attempt("cerebras", messages, options.schema);
-  const retry = typeof result.status !== "number" || result.status === 429 || result.status >= 500;
-  const fallbackUsed = retry && !!process.env.GEMINI_API_KEY;
-  const fallbackReason = fallbackUsed ? String(result.status) : null;
-  if (fallbackUsed) result = await attempt("gemini", messages, options.schema);
+  let fallbackUsed = false;
+  let fallbackReason: string | null = null;
+  if (retryable(result)) {
+    if (process.env.FIREWORKS_API_KEY) {
+      fallbackUsed = true;
+      fallbackReason = String(result.status);
+      result = await attempt("fireworks", messages, options.schema);
+    }
+    if ((!fallbackUsed || retryable(result)) && process.env.GEMINI_API_KEY) {
+      fallbackUsed = true;
+      fallbackReason ??= String(result.status);
+      result = await attempt("gemini", messages, options.schema);
+    }
+  }
   const { text, ...fields } = result;
   const latencyMs = Math.round(performance.now() - started);
   const telemetry: Telemetry = { ...fields, latencyMs, fallbackUsed, fallbackReason };

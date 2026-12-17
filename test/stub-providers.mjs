@@ -28,6 +28,7 @@ globalThis.fetch = async (input, init) => {
   if (body.path === "calls:listRecent") return json({ status: "success", value: [] });
   if (body.path === "calls:claimSummary") return json({ status: "success", value: args.callSid === "CArecovered" ? "Caller: Burst pipe, ZIP 33704" : false });
   if (body.path === "businesses:getBySlug") return json({ status: "success", value: args.slug === "clog-kings" ? { _id: "biz1", slug: "clog-kings", name: "Clog Kings Plumbing", greeting: "Stored greeting that must never play." } : null });
+  if (body.path === "businesses:getByTwilioPhone") return json({ status: "success", value: args.twilioPhoneNumber === "+17275550199" ? { _id: "biz2", slug: "harbor-demo", name: "Harbor Demo Co" } : null });
   if (body.path === "calls:completeCall" && args.callSid === "CAmissing") return json({ status: "error", errorMessage: "Server Error", errorData: "Call not found" });
   if (body.path === "calls:completeCall" && args.callSid === "CAbroken") return json({ status: "error", errorMessage: "Server Error" });
   return json({ status: "success", value: body.path === "calls:createLead" ? "lead1" : "ok" });
