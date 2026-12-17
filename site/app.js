@@ -21,8 +21,12 @@
 
   const copyText = async (text) => {
     if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(text);
-      return true;
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        return false;
+      }
     }
     const area = el("textarea");
     area.value = text;
@@ -37,14 +41,27 @@
     return ok;
   };
 
-  const wireCopy = (button, getText, doneLabel = "Copied") => {
+  const selectContents = (target) => {
+    if (!target || !window.getSelection) return;
+    const range = document.createRange();
+    range.selectNodeContents(target);
+    const selection = window.getSelection();
+    if (!selection) return;
+    selection.removeAllRanges();
+    selection.addRange(range);
+  };
+
+  const wireCopy = (button, getText, doneLabel = "Copied", target = null) => {
     button.addEventListener("click", async () => {
-      try {
-        if (await copyText(getText())) flash(button, doneLabel);
-        else flash(button, "Press Ctrl+C");
-      } catch {
-        flash(button, "Copy failed");
+      let ok = false;
+      try { ok = await copyText(getText()); } catch { ok = false; }
+      if (ok) {
+        flash(button, doneLabel);
+        return;
       }
+      selectContents(target);
+      flash(button, "Select and copy");
+      button.focus();
     });
   };
 
@@ -55,42 +72,37 @@
   // Demo prompt cards.
   const scenarios = {
     plumbing: {
-      trade: "Plumbing",
-      business: "Suncoast Air & Plumbing",
+      business: "Pelican Cove Plumbing & Air",
       urgency: "Urgent",
       badgeClass: "badge-p1",
-      script: "Hi, I'm calling about Suncoast Air & Plumbing. A pipe burst under my kitchen sink and water is spreading fast.",
+      script: "Pelican Cove Plumbing & Air. A pipe burst under my sink and water is spreading fast.",
       next: "She checks whether the water is shut off, asks if you own the home, and grabs your ZIP code and best time for a callback.",
     },
     hvac: {
-      trade: "AC & Heating",
       business: "Bayshore Comfort Heating & Cooling",
       urgency: "Same day",
       badgeClass: "badge-p2",
-      script: "Hi, our AC stopped cooling last night. Can someone come out today?",
+      script: "Bayshore Comfort Heating & Cooling. Our AC stopped cooling last night. Can someone come out today?",
       next: "She checks if anyone at home is struggling with the heat, grabs your ZIP code, and asks when your crew should call back.",
     },
     roofing: {
-      trade: "Roofing",
       business: "Pinellas Ridge Roofing",
       urgency: "Urgent",
       badgeClass: "badge-p1",
-      script: "Hi, a storm tore shingles off our roof and water is coming through the ceiling in the hallway.",
+      script: "Pinellas Ridge Roofing. A storm tore off shingles and water is coming through the hallway ceiling.",
       next: "She asks if it is still leaking right now, confirms you are the homeowner, and takes your ZIP code.",
     },
     custom: {
-      trade: "Your business",
       business: "Try your own shop",
       urgency: "Custom",
       badgeClass: "badge-custom",
-      script: "Hi, my company is yourcompany.com. We do [your trade] in St. Pete.",
+      script: "Say your business name or website, then describe a call you get every week.",
       next: "Sarah checks your website, greets you as your own company, and handles whatever job you throw at her.",
     },
   };
 
   const pills = Array.from(document.querySelectorAll(".pill[data-scenario]"));
   const demoCard = $("#demo-card");
-  const demoKicker = $("#demo-trade");
   const demoBusiness = $("#demo-business");
   const demoUrgency = $("#demo-urgency");
   const demoScript = $("#demo-script");
@@ -106,12 +118,12 @@
       item.tabIndex = selected ? 0 : -1;
     }
     if (demoCard && pill) demoCard.setAttribute("aria-labelledby", pill.id);
-    if (demoKicker) demoKicker.textContent = data.trade;
     if (demoBusiness) demoBusiness.textContent = data.business;
     if (demoUrgency) demoUrgency.className = "badge " + data.badgeClass;
     if (demoUrgency) demoUrgency.textContent = data.urgency;
     if (demoScript) demoScript.textContent = data.script;
     if (demoNext) demoNext.textContent = data.next;
+    if (copyScript) copyScript.hidden = key === "custom";
   };
 
   pills.forEach((pill, index) => {
@@ -126,37 +138,37 @@
     });
   });
   renderScenario("plumbing", pills.find((pill) => pill.dataset.scenario === "plumbing") || pills[0]);
-  if (copyScript) wireCopy(copyScript, () => (demoScript ? demoScript.textContent : ""));
+  if (copyScript) wireCopy(copyScript, () => (demoScript ? demoScript.textContent : ""), "Copied", demoScript);
 
   // Sample call walkthrough. The first 2 turns are pre-populated on load.
   const turns = [
     {
       speaker: "Sarah",
-      text: "Thanks for calling Suncoast Air & Plumbing, this is Sarah. How can I help?",
-      intake: { business: "Suncoast Air & Plumbing" },
+      text: "Thanks for calling Pelican Cove Plumbing & Air, this is Sarah. How can I help?",
+      intake: { business: "Pelican Cove Plumbing & Air" },
     },
     {
       speaker: "Caller",
-      text: "Hi, a pipe burst under our kitchen sink and water is going everywhere.",
+      text: "Hi, a pipe burst under our kitchen sink and water is spreading fast.",
       intake: { urgency: "Urgent", issue: "Burst pipe under kitchen sink, water spreading" },
     },
     {
       speaker: "Sarah",
-      text: "That sounds urgent, I'm marking this as an emergency. Are you the homeowner or able to approve the repair?",
-      interruptedAfter: "That sounds urgent, I'm marking this as an emergency.",
-      cutIn: { speaker: "Caller", text: "Yes, I own the home, and I already shut the main water off." },
+      text: "That sounds urgent, I’ll mark this right away. Are you the homeowner, or able to approve the repair?",
+      interruptedAfter: "That sounds urgent, I’ll mark this right away. Are you the homeowner,",
+      cutIn: { speaker: "Caller", text: "Yes, I own it, and I already shut the main water off." },
       intake: { authorized: "Yes, homeowner (main water shut off)" },
     },
     {
       speaker: "Caller",
-      text: "I'm Dana Whitfield, ZIP 33704. I need someone out in the next 30 minutes.",
-      intake: { caller: "Dana Whitfield", zip: "33704", callback: "Within 30 minutes" },
+      text: "I’m Dana Whitfield, ZIP 33704. Call me at 727-555-0146. Can someone call me back within 30 minutes?",
+      intake: { caller: "Dana Whitfield", phone: "(727) 555-0146", zip: "33704", callback: "Within 30 minutes requested" },
     },
     {
       speaker: "Sarah",
-      text: "Thanks Dana. I've marked this as urgent for Suncoast Air & Plumbing. The on-call team will call you back within 30 minutes. If water is near electrical outlets, stay clear.",
+      text: "Thanks, Dana. I’ve marked this urgent and noted that you’d like a call within 30 minutes. If water is near electrical outlets, stay clear.",
       intake: {
-        summary: "Urgent burst pipe under kitchen sink, water spreading. Homeowner shut off main. Wants a callback within 30 minutes.",
+        summary: "Urgent burst pipe under kitchen sink. Homeowner shut off main. Requested a callback within 30 minutes.",
       },
     },
   ];
@@ -167,12 +179,11 @@
   const progressFill = $("#progress-fill");
   const intakeUrgency = $("#intake-urgency");
   const intakeRemaining = $("#intake-remaining");
-  const callPanel = $(".call-panel");
   const nextBtn = $("#call-next");
-  const playBtn = $("#call-play");
+  const showAllBtn = $("#call-play");
   const resetBtn = $("#call-reset");
+  const totalFields = document.querySelectorAll(".intake-row").length;
   let shown = 0;
-  let playTimer = null;
 
   const setIntake = (field, value) => {
     const row = document.querySelector('.intake-row[data-field="' + field + '"]');
@@ -195,7 +206,7 @@
     const head = el("div", "turn-head");
     head.appendChild(el("span", "turn-speaker", speaker));
     if (opts.tag) head.appendChild(el("span", "turn-latency", opts.tag));
-    if (opts.cutIn) head.appendChild(el("span", "interrupt-tag", "Interrupted"));
+    if (opts.cutIn) head.appendChild(el("span", "interrupt-tag", "Cut in"));
     item.appendChild(head);
     const body = el("p", "turn-text");
     if (opts.interruptedAfter && text.startsWith(opts.interruptedAfter)) {
@@ -206,16 +217,6 @@
     }
     item.appendChild(body);
     return item;
-  };
-
-  const stopPlay = () => {
-    clearInterval(playTimer);
-    playTimer = null;
-    if (playBtn) {
-      playBtn.textContent = "Play";
-      playBtn.setAttribute("aria-pressed", "false");
-    }
-    if (callPanel) callPanel.classList.remove("is-playing");
   };
 
   const renderTurn = (turn) => {
@@ -237,22 +238,27 @@
   };
 
   const updateStatus = () => {
+    const done = shown >= turns.length;
     if (turnCount) turnCount.textContent = shown + " of " + turns.length;
     if (progressFill) progressFill.style.width = Math.round((shown / turns.length) * 100) + "%";
     const filledCount = document.querySelectorAll(".intake-row.is-filled").length;
     if (intakeRemaining) {
-      intakeRemaining.textContent = filledCount >= 8 ? "Ready to call back." : (8 - filledCount) + " more details fill in as you continue.";
+      const left = totalFields - filledCount;
+      if (left <= 0) intakeRemaining.textContent = "Ready to call back.";
+      else if (left === 1) intakeRemaining.textContent = "1 detail left.";
+      else intakeRemaining.textContent = left + " details left.";
     }
     if (callStatus) {
-      if (shown === 0) callStatus.textContent = "Press Continue example to start the sample call.";
-      else if (shown < turns.length) callStatus.textContent = "Step " + shown + " of " + turns.length + ". Press Continue example to keep going.";
-      else callStatus.textContent = "Sample call finished. Press Restart or Play to run it again.";
+      if (done) callStatus.textContent = "Sample call finished. Press Restart to run it again.";
+      else callStatus.textContent = "Read the conversation and see what Sarah writes down.";
     }
-    if (nextBtn) {
-      const done = shown >= turns.length;
-      nextBtn.textContent = done ? "Done" : "Continue example";
-      nextBtn.disabled = done;
-    }
+    if (nextBtn) nextBtn.hidden = done;
+    if (showAllBtn) showAllBtn.hidden = done;
+    if (resetBtn) resetBtn.className = done ? "btn btn-primary btn-small" : "btn btn-ghost btn-small";
+  };
+
+  const scrollTranscriptToEnd = () => {
+    if (transcript) transcript.scrollTop = transcript.scrollHeight;
   };
 
   const renderUpTo = (count) => {
@@ -261,6 +267,7 @@
     resetIntake();
     for (let i = 0; i < count && i < turns.length; i += 1) renderTurn(turns[i]);
     shown = Math.min(count, turns.length);
+    transcript.scrollTop = 0;
     updateStatus();
   };
 
@@ -272,30 +279,21 @@
     renderTurn(turns[shown]);
     shown += 1;
     updateStatus();
+    scrollTranscriptToEnd();
     return shown < turns.length;
   };
 
   if (nextBtn) {
     nextBtn.addEventListener("click", () => {
       if (shown >= turns.length) return;
-      stopPlay();
       nextTurn();
     });
   }
-  if (resetBtn) resetBtn.addEventListener("click", () => { stopPlay(); showInitial(); });
-  if (playBtn) {
-    playBtn.addEventListener("click", () => {
-      if (playTimer) { stopPlay(); return; }
-      if (shown >= turns.length) renderUpTo(1);
-      if (playBtn) {
-        playBtn.textContent = "Pause";
-        playBtn.setAttribute("aria-pressed", "true");
-      }
-      if (callPanel) callPanel.classList.add("is-playing");
-      if (!nextTurn()) { stopPlay(); return; }
-      playTimer = setInterval(() => {
-        if (!nextTurn()) stopPlay();
-      }, 1700);
+  if (resetBtn) resetBtn.addEventListener("click", () => { showInitial(); });
+  if (showAllBtn) {
+    showAllBtn.addEventListener("click", () => {
+      renderUpTo(turns.length);
+      scrollTranscriptToEnd();
     });
   }
   showInitial();

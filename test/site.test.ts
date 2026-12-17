@@ -61,7 +61,7 @@ test("GET / redirects 302 to PUBLIC_SITE_URL and falls back on bad values", asyn
 
 test("site/ ships the static assets with clean, public-safe copy", async () => {
   const webps = ["hero-phone.webp", "photo-jobsite.webp", "photo-phone-wave.webp", "photo-homeowner.webp", "photo-tools.webp"];
-  for (const name of ["index.html", "styles.css", "app.js", "qr-call.svg", ...webps, "robots.txt", "sitemap.xml", "llms.txt", "_headers"]) {
+  for (const name of ["index.html", "styles.css", "app.js", "qr-call.svg", "og-image.jpg", "favicon.svg", ...webps, "robots.txt", "sitemap.xml", "llms.txt", "_headers"]) {
     assert.ok(existsSync(file(`../site/${name}`)), `site/${name} should exist`);
   }
   const index = await readFile(file("../site/index.html"), "utf8");
@@ -71,6 +71,27 @@ test("site/ ships the static assets with clean, public-safe copy", async () => {
 
   // Every WebP asset is referenced by the landing page.
   for (const name of webps) assert.match(index, new RegExp(`src="\\./${name.replace(".", "\\.")}"`), `index.html should reference ${name}`);
+  assert.match(index, /src="\.\/qr-call\.svg"/);
+
+  // Social + icon metadata.
+  assert.match(index, /<link rel="icon" href="\.\/favicon\.svg" type="image\/svg\+xml">/);
+  assert.match(index, /<meta property="og:image" content="https:\/\/speed-to-lead-voice\.pages\.dev\/og-image\.jpg">/);
+  assert.match(index, /<meta name="twitter:card" content="summary_large_image">/);
+  assert.match(index, /<meta name="twitter:image" content="https:\/\/speed-to-lead-voice\.pages\.dev\/og-image\.jpg">/);
+  assert.match(index, /AI receptionist for Tampa Bay contractors/);
+
+  // One consistent font stack: no JetBrains Mono, no full-viewport height traps.
+  assert.doesNotMatch(index, /JetBrains\+?Mono/i);
+  assert.doesNotMatch(all[6], /JetBrains Mono/i);
+  assert.doesNotMatch(all[6], /100vh/);
+
+  // Truthful copy: no fabricated speed claim, no old fictional business name.
+  assert.match(index, /class="proof-giant">24\/7</);
+  assert.doesNotMatch(combined, /Under 1 sec/);
+  assert.doesNotMatch(combined, /Suncoast Air/);
+  assert.match(index, /Pelican Cove Plumbing &amp; Air/);
+  assert.match(app, /Pelican Cove Plumbing & Air/);
+  assert.match(app, /\(727\) 555-0146/);
 
   // No em dashes anywhere in the public copy.
   for (const [name, text] of [["index.html", index], ["app.js", app], ["styles.css", all[6]], ["llms.txt", all[2]]]) {
@@ -86,7 +107,8 @@ test("site/ ships the static assets with clean, public-safe copy", async () => {
   const realNames = [/clog kings/i, /flow pros/i, /mitchell roofing/i, /phillips ac/i, /tidal restoration/i, /suncoast electric/i];
   for (const pattern of realNames) assert.doesNotMatch(combined, pattern);
   // The site must stay static and DOM-safe.
-  assert.doesNotMatch(app, /innerHTML|insertAdjacentHTML|document\.write/);
+  assert.doesNotMatch(app, /innerHTML|insertAdjacentHTML|document\.write|setInterval/);
+  assert.doesNotMatch(app, /Press Ctrl\+C|Copy failed/);
   assert.doesNotMatch(index, /<script(?![^>]*\bsrc=)/i);
   assert.match(index, /href="tel:\+17272973038"/);
   assert.match(index, /rel="canonical" href="https:\/\/speed-to-lead-voice\.pages\.dev\/"/);
