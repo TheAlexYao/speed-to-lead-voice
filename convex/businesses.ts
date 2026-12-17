@@ -20,3 +20,11 @@ export const getBySlug = query({
   args: { slug: v.string() },
   handler: async (ctx, { slug }) => ctx.db.query("businesses").withIndex("by_slug", q => q.eq("slug", slug)).unique(),
 });
+
+// No contact or notification numbers belong in the walk-up directory.
+export const listProfiles = query({
+  args: {},
+  handler: async ctx => (await ctx.db.query("businesses").take(100))
+    .map(({ _id, slug, name, serviceArea, emergencyTiers, customPrompt }) =>
+      ({ _id, slug, name, serviceArea, emergencyTiers, customPrompt })),
+});

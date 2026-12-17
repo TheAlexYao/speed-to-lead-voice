@@ -8,6 +8,10 @@ import { RecentIds } from "../recent-ids.js";
 import { DEFAULT_ARCHETYPE, knownArchetype, outboundGreeting } from "../prompts.js";
 import { convexConfigured, convexMutation, findBusiness, isCallNotFound, normalizeSlug, tryConvexMutation } from "../convex.js";
 
+import { callMetadata, maskCaller, metrics, recentCalls, recordError, track } from "../metrics.js";
+import { finishSummary } from "../summary.js";
+import { validCallSid } from "../conversation.js";
+
 const router = Router();
 const phonePattern = /^\+[1-9]\d{7,14}$/;
 function required(key: string) { const value = process.env[key]; if (!value) throw new Error(`Missing ${key}`); return value; }
@@ -23,6 +27,7 @@ async function startCall(input: { to: string; businessSlug?: string; archetype?:
   const params = { businessSlug: business?.slug, archetype, leadId };
   const twiml = conversationRelayTwiml({ url: relayUrl(params).toString(), welcomeGreeting: outboundGreeting({ business, callerName: input.callerName }), parameters: params });
   const call = await client.calls.create({ to: input.to, from: required("TWILIO_PHONE_NUMBER"), twiml, statusCallback: `${base}/api/call-status`, statusCallbackMethod: "POST", statusCallbackEvent: ["completed"] });
+  track(call.sid, { caller: maskCaller(input.to), businessName: business?.name });
   await tryConvexMutation("calls:logCallStart", { callSid: call.sid, leadId, businessId: business?._id, caller: input.to });
   return { callSid: call.sid, leadId };
 }
@@ -32,19 +37,23 @@ async function startCall(input: { to: string; businessSlug?: string; archetype?:
 // With STLV_TRIGGER_SECRET unset or empty the route refuses every request.
 const sha256 = (value: string) => createHash("sha256").update(value, "utf8").digest();
 const requireTriggerSecret: RequestHandler = (req, res, next) => {
+  res.set("Cache-Control", "no-store");
   const expected = process.env.STLV_TRIGGER_SECRET;
-  if (!expected) {
-    console.error("STLV_TRIGGER_SECRET is not set; refusing /api/trigger-call");
+  if (!expected?.trim()) {
+    console.error("STLV_TRIGGER_SECRET is not set; refusing operator request");
     return res.status(503).json({ error: "Trigger endpoint is disabled" });
   }
   const given = req.header("X-Trigger-Secret");
   if (!given) return res.status(401).json({ error: "Missing X-Trigger-Secret" });
   if (!timingSafeEqual(sha256(given), sha256(expected))) {
-    console.warn("Rejected /api/trigger-call with a wrong X-Trigger-Secret");
+    console.warn("Rejected operator request with a wrong X-Trigger-Secret");
     return res.status(403).json({ error: "Invalid trigger secret" });
   }
   next();
 };
+
+router.get("/metrics", requireTriggerSecret, async (_req, res) => res.json(metrics(await recentCalls())));
+router.get("/calls", requireTriggerSecret, async (_req, res) => res.json((await recentCalls()).map(callMetadata)));
 
 // Rate limit: 3 calls per minute and 20 per rolling 24 hours, shared across all callers (there is
 // one shared secret). Only requests that pass the secret check are counted, and they are counted
@@ -88,7 +97,7 @@ const allowedPrefixes = (process.env.STLV_TRIGGER_ALLOWED_PREFIXES ?? "+1813,+17
   .split(",").map(prefix => prefix.trim()).filter(prefix => /^\+\d{1,14}$/.test(prefix));
 const isAllowedDestination = (number: string) => allowedPrefixes.some(prefix => number.startsWith(prefix));
 export const triggerConfigSummary = () =>
-  `trigger-call and SMS call-back: allowed prefixes [${allowedPrefixes.join(", ") || "none"}], limits ${triggerPerMinuteLimit}/min and ${TRIGGER_PER_DAY}/day each`;
+  `trigger-call and SMS call-back: allowed prefixes [${allowedPrefixes.map(prefix => prefix.slice(0, 5)).join(", ") || "none"}], limits ${triggerPerMinuteLimit}/min and ${TRIGGER_PER_DAY}/day each`;
 
 router.post("/trigger-call", requireTriggerSecret, triggerRateLimit, async (req, res) => {
   const { to, archetype, source } = req.body ?? {};
@@ -102,7 +111,7 @@ router.post("/trigger-call", requireTriggerSecret, triggerRateLimit, async (req,
   if (source !== "demo_form" && source !== "sms") return res.status(400).json({ error: "source must be demo_form or sms" });
   if (!businessSlug && !archetype) return res.status(400).json({ error: "businessSlug or archetype is required" });
   try { res.status(202).json(await startCall({ to, businessSlug, archetype, callerName: text(req.body.callerName, 100), source, initialIssue: text(req.body.initialIssue, 1000) })); }
-  catch (error) { console.error("Trigger call failed", error); res.status(500).json({ error: "Unable to start call" }); }
+  catch (error) { recordError(); console.error("Trigger call failed"); res.status(500).json({ error: "Unable to start call" }); }
 });
 
 // Only a text whose first word is the demo keyword (DEMO_KEYWORD, default "DEMO", any case)
@@ -149,13 +158,18 @@ router.post("/sms-inbound", validateTwilioSignature, async (req, res) => {
     const result = await startCall({ to, source: "sms", businessSlug: parseDemoSlug(body), initialIssue: body.slice(0, 1000), archetype: process.env.DEFAULT_ARCHETYPE });
     res.type("text/xml").send("<Response></Response>");
     console.info("Outbound call initiated", result.callSid);
-  } catch (error) { console.error("Inbound SMS processing failed", error); res.status(500).send("Unable to initiate call"); }
+  } catch (error) { recordError(); console.error("Inbound SMS processing failed"); res.status(500).send("Unable to initiate call"); }
 });
 
 router.post("/call-status", validateTwilioSignature, async (req, res) => {
   try {
-    if (convexConfigured() && req.body?.CallSid) {
-      await convexMutation("calls:completeCall", { callSid: String(req.body.CallSid), status: String(req.body.CallStatus || "completed"), durationSeconds: Number(req.body.CallDuration) || undefined, recordingUrl: req.body.RecordingUrl ? String(req.body.RecordingUrl) : undefined });
+    const callSid = validCallSid(req.body?.CallSid);
+    const status = String(req.body?.CallStatus || "completed");
+    if (callSid && ["completed", "busy", "failed", "no-answer", "canceled"].includes(status)) {
+      const durationSeconds = req.body.CallDuration != null && /^\d{1,6}$/.test(req.body.CallDuration) ? Number(req.body.CallDuration) : undefined;
+      if (convexConfigured()) await convexMutation("calls:completeCall", { callSid, status, durationSeconds, recordingUrl: req.body.RecordingUrl || undefined });
+      track(callSid, { status, durationSeconds });
+      void finishSummary(callSid);
     }
     res.sendStatus(204);
   } catch (error) {
@@ -163,7 +177,7 @@ router.post("/call-status", validateTwilioSignature, async (req, res) => {
       console.warn(`Call status for an unlogged call (…${String(req.body.CallSid).slice(-6)}); nothing to update`);
       return res.sendStatus(204);
     }
-    console.error("Call status callback failed", error);
+    recordError(); console.error("Call status callback failed");
     res.sendStatus(500);
   }
 });

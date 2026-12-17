@@ -1,6 +1,7 @@
 // Runs the real Convex handlers against a small in-memory database.
 import assert from "node:assert/strict";
 import { register } from "node:module";
+import { operatorProof } from "../src/convex.js";
 import { test } from "node:test";
 
 const generated = new URL("./convex-generated-server.mjs", import.meta.url).href;
@@ -17,7 +18,9 @@ function fakeDb() {
     get,
     insert: async (table: string, row: any) => { const _id = `${table}${rows.size + 1}`; rows.set(_id, { ...row, _id }); tables.set(_id, table); return _id; },
     patch: async (id: string, fields: any) => { assert.ok(rows.has(id), id); rows.set(id, { ...rows.get(id), ...fields }); },
-    query: (table: string) => ({ withIndex: (_name: string, range: any) => {
+    query: (table: string) => ({
+      order: () => ({ take: async (n: number) => [...rows.values()].filter(row => tables.get(row._id) === table).reverse().slice(0, n) }),
+      withIndex: (_name: string, range: any) => {
       const wanted: Array<[string, unknown]> = [];
       const q = { eq: (field: string, value: unknown) => { wanted.push([field, value]); return q; } };
       range(q);
@@ -76,4 +79,29 @@ test("completeCall alone creates the row", async () => {
   await run(calls.completeCall, { callSid: "CA3", status: "no-answer" });
   assert.deepEqual(all("calls").map(c => [c.callSid, c.status]), [["CA3", "no-answer"]]);
   assert.ok(all("calls")[0].createdAt > 0);
+});
+
+test("summary claims require scoped proof, expire, and preserve the first complete result", async () => {
+  process.env.STLV_TRIGGER_SECRET = "unit-stub";
+  const { run, get } = fakeDb();
+  const callSid = "CAauth";
+  const id = await run(calls.logCallStart, { callSid, caller: "+19085550796", businessId: "biz1" });
+  await run(calls.appendTranscript, { callSid, text: "Caller: emergency" });
+  const proof = operatorProof(callSid);
+  assert.equal(await run(calls.claimSummary, { callSid, ...operatorProof("recent") }), false);
+  assert.equal(await run(calls.claimSummary, { callSid, ...proof, at: Date.now() - 70_000 }), false);
+  assert.equal(await run(calls.claimSummary, { callSid, ...proof }), "Caller: emergency");
+  assert.equal(await run(calls.claimSummary, { callSid, ...proof }), null);
+  const completed = { callSid, status: "completed", urgencyRating: "P1", summary: "Urgent", zipCode: "33704", isHomeownerOrAuthorized: false };
+  await run(calls.completeCall, completed);
+  await run(calls.completeCall, { ...completed, summary: "Other", urgencyRating: "P3", status: "ringing", durationSeconds: 42 });
+  const row = await get(id);
+  assert.deepEqual([row.status, row.durationSeconds, row.summary, row.urgencyRating, row.isHomeownerOrAuthorized, row.dispatchedAt], ["completed", 42, "Urgent", "P1", false, undefined]);
+  assert.equal(await run(calls.claimSummary, { callSid, ...proof }), null);
+  assert.deepEqual(await run(calls.listRecent, {}), []);
+  assert.deepEqual(await run(calls.listRecent, proof), []);
+  const [recent] = await run(calls.listRecent, operatorProof("recent"));
+  assert.equal(recent.caller, "+1908***796");
+  assert.equal(recent.summary, "Urgent");
+  assert.doesNotMatch(JSON.stringify(recent), /transcript|19085550796|33704|recording/);
 });

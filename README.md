@@ -1,20 +1,20 @@
 # Speed to Lead Voice
 
-A starter service that turns inbound lead SMS into an immediate outbound voice conversation. Built around Twilio, ConversationRelay (with ElevenLabs voices), Cerebras, and Convex.
+A starter service that turns inbound lead SMS into an immediate outbound voice conversation. Built around Twilio, ConversationRelay (with ElevenLabs voices), Cerebras, Gemini, and Convex.
 
 ## Architecture
 
 1. Twilio posts inbound SMS events to `POST /api/sms-inbound`.
 2. If the text's first word is the demo keyword (`DEMO` by default), the handler records the lead/call in Convex and uses the Twilio REST API to place an outbound call to the sender.
 3. The outbound call connects to the ConversationRelay WebSocket at `/ws/conversation-relay`. ConversationRelay manages the call audio and streams caller speech as text.
-4. The WebSocket handler sends Cerebras-generated response text back to the relay. ConversationRelay speaks it with ElevenLabs (`ttsProvider="ElevenLabs"`, voice from `ELEVENLABS_VOICE_ID`; see `src/relay.ts`). Twilio runs the ElevenLabs TTS, so the app needs no ElevenLabs API key.
+4. The WebSocket handler sends the model response back to the relay. ConversationRelay speaks it with ElevenLabs (`ttsProvider="ElevenLabs"`, voice from `ELEVENLABS_VOICE_ID`; see `src/relay.ts`). Twilio runs the ElevenLabs TTS, so the app needs no ElevenLabs API key.
 
 ## Requirements
 
 - Node.js 20+
 - A public HTTPS endpoint and WSS endpoint (ngrok for local development)
 - Twilio account, voice-capable number, and credentials
-- Cerebras API key
+- Cerebras and Gemini API keys for full failover
 - Optional: an ElevenLabs voice ID (Twilio's default ElevenLabs voice is used without one)
 - Convex deployment
 
@@ -42,13 +42,15 @@ Expose local port 3000 with a tunnel. Configure the Twilio number's incoming-mes
 | `TWILIO_PHONE_NUMBER` | E.164 Twilio caller ID |
 | `CEREBRAS_API_KEY` | Cerebras API key |
 | `CEREBRAS_MODEL` | Cerebras model (default `gpt-oss-120b`) |
+| `GEMINI_API_KEY` / `GEMINI_MODEL` | Fallback API key and model (default `gemini-4-hydrogen`) |
+| `ENABLE_POST_CALL_SMS` | Post-call messaging helpers require exactly `true`. Off by default. Completing a call does not send an SMS. |
 | `ELEVENLABS_VOICE_ID` | Optional ElevenLabs voice for ConversationRelay, e.g. `UgBBYS2sOqTuMpoF3BR0` or the full `VOICE_ID-MODEL-SPEED_STABILITY_SIMILARITY` form |
 | `CONVEX_URL` | Convex deployment URL |
 | `DEMO_BUSINESS_SLUG` | Optional. Pins inbound calls to one Convex business profile. Unset, or no such profile: the walk-up demo |
 | `DEFAULT_ARCHETYPE` | Archetype for SMS-started calls without a business: `residential_trades` (default), `disaster_restoration`, `roofing` or `medspa` |
-| `SERPER_API_KEY` / `SERPAPI_KEY` | Optional; only `npm run scrape-ads` uses them |
+| `SERPER_API_KEY` / `SERPAPI_KEY` | Optional for ad scraping. Serper also powers walk-up name searches and failed website lookups. |
 | `DEMO_KEYWORD` | Keyword that starts a call-back from an inbound text (default `DEMO`) |
-| `STLV_TRIGGER_SECRET` | Shared secret for `POST /api/trigger-call`, sent as the `X-Trigger-Secret` header. If unset, the route refuses every request |
+| `STLV_TRIGGER_SECRET` | Required on the voice server for trigger and operator endpoints. Set the same value in Convex for recent history and summary recovery. |
 | `STLV_TRIGGER_ALLOWED_PREFIXES` | Non-secret. Comma-separated E.164 prefixes that `/api/trigger-call` and the SMS DEMO call-back may dial (default `+1813,+1727`). Empty value refuses every number |
 | `TWILIO_VALIDATE_SIGNATURE` | Twilio signature check, on unless set to exactly `false` (only for local experiments) |
 
@@ -64,12 +66,13 @@ Set secrets in your deployment environment; never commit `.env`.
 | `TWILIO_AUTH_TOKEN` | `STLV_TWILIO_AUTH_TOKEN` |
 | `TWILIO_PHONE_NUMBER` | `STLV_TWILIO_PHONE_NUMBER` |
 | `CEREBRAS_API_KEY` | `STLV_CEREBRAS_API_KEY` |
+| `GEMINI_API_KEY` | `STLV_GEMINI_API_KEY` |
 | `ELEVENLABS_VOICE_ID` | `STLV_ELEVENLABS_VOICE_ID` |
 | `CONVEX_URL` | `STLV_CONVEX_URL` |
 | `CONVEX_DEPLOY_KEY` | `STLV_CONVEX_DEPLOY_KEY` |
 | `PUBLIC_BASE_URL` | `STLV_PUBLIC_BASE_URL` |
 | `STLV_TRIGGER_SECRET` | `STLV_TRIGGER_SECRET` |
-| `SERPER_API_KEY` (optional, `npm run scrape-ads`) | `STLV_SERPER_API_KEY` |
+| `SERPER_API_KEY` (optional) | `STLV_SERPER_API_KEY` |
 | `SERPAPI_KEY` (optional, `npm run scrape-ads`) | `STLV_SERPAPI_KEY` |
 
 The access token comes from `BWS_ACCESS_TOKEN`, then `~/.config/bws/access-token`, then the macOS Keychain item `bws-access-token`. Set `BWS_PROJECT_ID` to read from one project only. The wrapper prints variable names, never values. Secret JSON reaches `jq` through a pipe, and `BWS_ACCESS_TOKEN` is removed from the environment before the wrapped command starts.
@@ -80,7 +83,7 @@ Prompts, greetings and the spoken-text clean-up live in `src/prompts.ts`. The mo
 
 | How the call starts | What the caller hears |
 | --- | --- |
-| Calls the number, `DEMO_BUSINESS_SLUG` unset | Walk-up demo: Sarah asks for a business name and trade, then answers as that company |
+| Calls the number, `DEMO_BUSINESS_SLUG` unset | Walk-up demo: Sarah asks for a business name or website, then answers as that company |
 | Calls the number, `DEMO_BUSINESS_SLUG=clog-kings` | Sarah answers as that business |
 | Texts `DEMO clog-kings` | Call-back as that business. An unknown slug gets the standard call-back |
 | Texts `DEMO`, or `/api/trigger-call` with only `archetype` | Call-back using that archetype |
@@ -92,9 +95,17 @@ When the caller talks over Sarah, Twilio sends an `interrupt` event and the repl
 
 `npm run seed:demo` creates or updates the St. Pete demo profiles: `suncoast-demo`, `clog-kings`, `flow-pros`, `mitchell-roofing`, `phillips-ac`, `tidal-restoration` and `suncoast-electric`. Profiles can only be written with Convex access (`businesses:upsert` is an internal mutation), so the script runs `npx convex run` and needs `npx convex login` or `CONVEX_DEPLOY_KEY`. Deploy the functions first. Add `-- --prod` for the production deployment, `-- --dry-run` to list the profiles or `-- --json` to print them, both without writing.
 
-Every caller turn is one Cerebras request. The free tier allows 5 requests a minute for `gpt-oss-120b`, which a normal conversation exceeds; the caller then hears "Sorry, I had trouble with that" and the log shows `status=429`. Use a paid tier for real demos.
+Walk-up calls check the seeded directory first. Website lookups read up to 200 KB of public HTML, recheck each redirect and allow 3.5 seconds total. With Serper enabled, the server can search for the business name and city or recover from a failed homepage request. It caches up to 200 profiles for an hour. Scraped content is untrusted and may be incomplete.
 
-Caller and assistant lines are stored in the call's Convex `transcript`. For inbound calls, point the Twilio number's call status callback at `POST /api/call-status`, otherwise those calls stay `initiated`.
+Cerebras has six seconds to respond. A rate limit, server error, network failure, timeout, empty reply or missing primary key switches that turn to Gemini when configured. Turn latency includes the primary wait. If neither provider returns usable speech, Sarah asks the caller to repeat.
+
+The relay saves transcript lines in Convex. At socket close or a terminal `POST /api/call-status`, one structured model request extracts urgency and intake details. Configure Twilio's status callback for duration and final status. A P1 rating does not indicate a dispatch.
+
+## Operator access
+
+Open `/dashboard` over HTTPS. The page stores the trigger secret in the current tab's session storage. Sign out to clear it. Both `GET /api/metrics` and `GET /api/calls` require `X-Trigger-Secret`. The dashboard covers the most recent 100 calls. It counts model turns and excludes post-call summaries from voice latency. Lookup counters and recent errors are local to the running server.
+
+Deploy the updated schema and functions together before relying on persistence. The voice server signs requests for recent records and transcript recovery with `STLV_TRIGGER_SECRET`. Without a matching value in Convex, the dashboard shows only calls in memory and summaries use the active relay transcript. Convex stores private intake fields and full transcripts. The operator list omits transcripts and masks phone numbers. Treat summaries as sensitive.
 
 ## Demo keyword and QR code
 
@@ -156,5 +167,7 @@ Use TLS, keep Twilio signature validation on, apply rate limits and idempotency,
 - `npm run build` — TypeScript build
 - `npm start` — run compiled server
 - `npm test` — unit tests, plus an end-to-end run of the server with Convex, Cerebras and Twilio stubbed
+- `npm run evals` runs offline scenarios and writes the scorecard to `evals/results/latest.json`.
+- `bash scripts/with-bws-env.sh npm run evals -- --live` uses real websites, Serper, Cerebras and Gemini. It also forces one primary 429 to exercise fallback. It never uses Twilio or writes to Convex.
 - `npm run seed:demo` — create or update the demo business profiles in Convex
 - `npm run demo-qr` — write the demo QR code PNG

@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
 import { ConvexError } from "convex/values";
@@ -28,10 +29,10 @@ export async function convexMutation(name: string, args: Record<string, unknown>
   return withTimeout(client.mutation(makeFunctionReference<"mutation", any, any>(name), args), name);
 }
 
-// Same, for work a call must survive: failures are logged (message only) and swallowed.
+// Convex errors may include arguments such as transcript text. Log only the function name.
 export async function tryConvexMutation(name: string, args: Record<string, unknown>): Promise<any> {
   try { return await convexMutation(name, args); }
-  catch (error) { console.warn(`Convex ${name} failed; the call continues:`, errorMessage(error)); return undefined; }
+  catch { console.warn(`Convex ${name} failed; the call continues`); return undefined; }
 }
 
 // Convex validation errors can quote the rejected arguments, so that part and any phone number are
@@ -65,7 +66,32 @@ export async function findBusiness(slug: string | undefined): Promise<BusinessPr
     profiles.set(slug, { business, at: Date.now() });
     return business;
   } catch (error) {
-    console.warn(`Business lookup for "${slug}" failed:`, errorMessage(error));
+    console.warn(`Business lookup for "${slug}" failed:`, errorMessage(error).startsWith("Invalid deployment address") ? "Invalid deployment address" : "profile unavailable");
     return cached?.business;
   }
+}
+
+export async function convexQuery<T>(name: string, args: Record<string, unknown> = {}) {
+  const client = convexClient();
+  if (!client) return undefined;
+  return withTimeout(client.query(makeFunctionReference<"query", any, T>(name), args), name);
+}
+
+// Warm the small directory at relay setup, before the caller starts spelling a name.
+let directory: Promise<BusinessProfile[]> | undefined;
+let refreshAt = 0;
+export function seededBusinesses() {
+  if (!directory || Date.now() >= refreshAt) {
+    refreshAt = Date.now() + PROFILE_TTL_MS;
+    directory = convexQuery<BusinessProfile[]>("businesses:listProfiles")
+      .then(rows => Array.isArray(rows) ? rows : []).catch(() => []);
+  }
+  return directory;
+}
+
+// Short-lived proof for sensitive Convex reads. Never put the trigger secret in function args.
+export function operatorProof(scope: string) {
+  const secret = process.env.STLV_TRIGGER_SECRET;
+  const at = Date.now();
+  return secret ? { at, signature: createHmac("sha256", secret).update(`${scope}:${at}`).digest("hex") } : {};
 }

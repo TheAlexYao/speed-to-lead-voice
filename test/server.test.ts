@@ -43,6 +43,7 @@ async function startServer(t: TestContext, env: Record<string, string> = {}) {
   return {
     sent,
     log: () => log,
+    get: (path: string, key?: string) => fetch(`http://127.0.0.1:${port}${path}`, { headers: key ? { "X-Trigger-Secret": key } : {} }),
     convex: (path: string) => sent.filter(s => s.path === path),
     post: (path: string, form: Record<string, string>, headers: Record<string, string> = {}) =>
       fetch(`http://127.0.0.1:${port}${path}`, { method: "POST", body: new URLSearchParams(form), headers }),
@@ -62,7 +63,7 @@ async function dial(t: TestContext, twiml: string, callSid: string, viaParameter
   const customParameters = Object.fromEntries([...twiml.matchAll(/<Parameter name="([^"]*)" value="([^"]*)"/g)].map(m => [m[1], m[2]]));
   ws.send(JSON.stringify({ type: "setup", callSid, customParameters }));
   return {
-    url, heard, greeting: attribute("welcomeGreeting"),
+    close: () => ws.close(), url, heard, greeting: attribute("welcomeGreeting"),
     send: (event: object) => ws.send(JSON.stringify(event)),
     say: async (...lines: string[]) => {
       const before = heard.length;
@@ -198,4 +199,58 @@ test("calls still work when Convex is down", async t => {
   assert.equal(call.heard[0], "Okay, you said: hello");
   assert.equal((await server.post("/api/sms-inbound", { From: "+17275550100", Body: "DEMO clog-kings" })).status, 200);
   assert.ok(server.sent.some(s => s.kind === "twilio"));
+});
+
+test("dashboard loads without data and protects both operator endpoints", async t => {
+  const server = await startServer(t);
+  const html = await (await server.get("/dashboard")).text();
+  assert.match(html, /type="password"/);
+  assert.match(html, /sessionStorage/);
+  assert.doesNotMatch(html, /localStorage|innerHTML|STLV_TRIGGER_SECRET/);
+  for (const route of ["/api/calls", "/api/metrics"]) {
+    assert.equal((await server.get(route)).status, 401);
+    assert.equal((await server.get(route, "bad")).status, 403);
+    const res = await server.get(route, "s");
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("cache-control"), "no-store");
+  }
+  const disabled = await startServer(t, { STLV_TRIGGER_SECRET: "" });
+  assert.equal((await disabled.get("/api/calls", "s")).status, 503);
+});
+
+test("seeded walk-up, socket close and callback races produce one summary and masked metadata", async t => {
+  const server = await startServer(t);
+  for (const sid of ["CAcloseFirst", "CAstatusFirst"]) {
+    const form = { CallSid: sid, CallStatus: "completed", CallDuration: "42" };
+    const call = await dial(t, await (await server.post("/twiml/conversation-relay", { CallSid: sid, From: "+19085550796" })).text(), sid);
+    await call.say("Clog Kings in St. Pete", "I own the home, burst pipe, ZIP 33704.");
+    assert.match(server.sent.filter(s => s.kind === "llm").at(-1)!.body.messages[0].content, /Clog Kings Plumbing/);
+    if (sid === "CAcloseFirst") call.close();
+    else await server.post("/api/call-status", form);
+    const summary = await until(() => server.convex("calls:completeCall").find(s => s.args.callSid === sid && s.args.summary), "summary");
+    assert.equal(summary.args.zipCode, "33704");
+    assert.equal(summary.args.urgencyRating, "P1");
+    call.close();
+    await Promise.all([server.post("/api/call-status", form), server.post("/api/call-status", form)]);
+    await until(() => server.convex("calls:completeCall").some(s => s.args.callSid === sid && s.args.turnCount === 2), "tracking");
+  }
+  assert.equal(server.sent.filter(s => s.kind === "llm" && s.body.response_format).length, 2);
+  assert.ok(!server.sent.some(s => s.kind === "twilio"));
+  const calls = await (await server.get("/api/calls", "s")).json();
+  assert.equal(calls[0].caller, "+1908***796");
+  assert.equal(calls[0].durationSeconds, 42);
+  assert.equal(calls[0].businessName, "Clog Kings Plumbing");
+  assert.doesNotMatch(JSON.stringify(calls), /transcript|19085550796|33704/);
+  const metrics = await (await server.get("/api/metrics", "s")).json();
+  assert.deepEqual([metrics.totalCalls, metrics.completedCalls, metrics.turnCount, metrics.cerebrasCount], [2, 2, 4, 4]);
+  assert.doesNotMatch(JSON.stringify(metrics), /CAcloseFirst|caller|transcript|summary/);
+});
+
+test("only terminal status may recover a saved transcript after restart", async t => {
+  const server = await startServer(t);
+  for (const CallStatus of ["ringing", "in-progress", "completed"]) {
+    await server.post("/api/call-status", { CallSid: "CArecovered", CallStatus });
+  }
+  await until(() => server.convex("calls:completeCall").some(s => s.args.summary), "recovered summary");
+  assert.equal(server.convex("calls:claimSummary").length, 1);
 });

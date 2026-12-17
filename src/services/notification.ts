@@ -13,11 +13,13 @@ function fromNumber() {
 }
 
 export async function sendDemoFollowUp(to: string, link: string, measuredLatency?: string) {
+  if (process.env.ENABLE_POST_CALL_SMS !== "true") return;
   const latency = measuredLatency ? ` Measured response latency in this demo: ${measuredLatency}.` : "";
   return client().messages.create({ to, from: fromNumber(), body: `Thanks for trying the AI receptionist demo.${latency} See details and book a follow-up: ${link}` });
 }
 
 export async function sendOwnerAlert(input: { to: string; urgency: "P1" | "P2" | "P3"; summary: string; customerName?: string; callbackNumber: string; transcriptSnippet?: string }) {
+  if (process.env.ENABLE_POST_CALL_SMS !== "true") return;
   const body = `New ${input.urgency} lead: ${input.customerName || "Name not provided"}. Callback: ${input.callbackNumber}. ${input.summary}${input.transcriptSnippet ? ` Excerpt: ${input.transcriptSnippet.slice(0, 300)}` : ""}`;
   return client().messages.create({ to: input.to, from: fromNumber(), body: body.slice(0, 1500) });
 }

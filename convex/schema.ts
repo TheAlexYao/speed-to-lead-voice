@@ -1,7 +1,23 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
-const urgency = v.union(v.literal("P1"), v.literal("P2"), v.literal("P3"));
+export const callDetails = {
+  businessName: v.optional(v.string()),
+  businessDomain: v.optional(v.string()),
+  turnCount: v.optional(v.number()),
+  fallbackCount: v.optional(v.number()),
+  avgLatencyMs: v.optional(v.number()),
+  p95LatencyMs: v.optional(v.number()),
+  latenciesMs: v.optional(v.array(v.number())),
+  providersUsed: v.optional(v.array(v.string())),
+  summary: v.optional(v.string()),
+  urgencyRating: v.optional(v.union(v.literal("P1"), v.literal("P2"), v.literal("P3"))),
+  zipCode: v.optional(v.string()),
+  callerName: v.optional(v.string()),
+  issue: v.optional(v.string()),
+  callbackWindow: v.optional(v.string()),
+  isHomeownerOrAuthorized: v.optional(v.boolean()),
+};
 
 export default defineSchema({
   businesses: defineTable({
@@ -42,8 +58,8 @@ export default defineSchema({
     durationSeconds: v.optional(v.number()),
     recordingUrl: v.optional(v.string()),
     transcript: v.optional(v.string()),
-    summary: v.optional(v.string()),
-    urgencyRating: v.optional(urgency),
+    ...callDetails,
+    summaryClaimedAt: v.optional(v.number()),
     dispatchedAt: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),

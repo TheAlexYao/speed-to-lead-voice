@@ -11,7 +11,7 @@ const PINNED_MESSAGES = 4;
 export class Conversation {
   private turns: ChatMessage[] = [];
 
-  constructor(private readonly systemPrompt: string) {}
+  constructor(public systemPrompt: string) {}
 
   get messages(): ChatMessage[] {
     return [{ role: "system", content: this.systemPrompt }, ...this.turns];

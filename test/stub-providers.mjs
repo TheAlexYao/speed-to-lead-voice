@@ -10,6 +10,11 @@ globalThis.fetch = async (input, init) => {
   const body = JSON.parse(init.body);
   if (url.startsWith("https://api.cerebras.ai/")) {
     process.send({ kind: "llm", body });
+    if (body.response_format) {
+      return json({ choices: [{ message: { content: JSON.stringify({
+        summary: "Urgent burst pipe.", urgencyRating: "P1", issue: "Burst pipe", zipCode: "33704", isHomeownerOrAuthorized: true,
+      }) } }] });
+    }
     const said = body.messages.at(-1).content;
     if (said === "break the model") return json({}, 500);
     if (said === "think slowly") await new Promise(resolve => setTimeout(resolve, 300));
@@ -19,6 +24,9 @@ globalThis.fetch = async (input, init) => {
   const args = body.args[0];
   process.send({ kind: "convex", path: body.path, args });
   if (mode === "down") throw new Error("Convex is down");
+  if (body.path === "businesses:listProfiles") return json({ status: "success", value: [{ _id: "biz1", slug: "clog-kings", name: "Clog Kings Plumbing" }] });
+  if (body.path === "calls:listRecent") return json({ status: "success", value: [] });
+  if (body.path === "calls:claimSummary") return json({ status: "success", value: args.callSid === "CArecovered" ? "Caller: Burst pipe, ZIP 33704" : false });
   if (body.path === "businesses:getBySlug") return json({ status: "success", value: args.slug === "clog-kings" ? { _id: "biz1", slug: "clog-kings", name: "Clog Kings Plumbing", greeting: "Stored greeting that must never play." } : null });
   if (body.path === "calls:completeCall" && args.callSid === "CAmissing") return json({ status: "error", errorMessage: "Server Error", errorData: "Call not found" });
   if (body.path === "calls:completeCall" && args.callSid === "CAbroken") return json({ status: "error", errorMessage: "Server Error" });

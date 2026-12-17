@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Call review · Speed to Lead</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1120px;padding:4vw;color:#192f34;background:#f4f6f5;font:16px/1.5 system-ui,sans-serif}
+header,form,#stats{display:flex;flex-wrap:wrap;align-items:center;gap:12px}header{justify-content:space-between}
+h1,h2,p{margin:0}h1{font-size:clamp(28px,4vw,44px);letter-spacing:-.04em}h2{font-size:21px;margin:32px 0 12px}
+input,button,article,section{border:1px solid #d5dfdc;border-radius:10px;padding:12px;background:white;font:inherit}
+input{width:min(230px,80vw)}button{cursor:pointer;background:#13594e;color:white}button+button{color:#13594e;background:white}
+#status,small,label{color:#526566;font-size:14px}#status{margin:12px 0 24px}section{flex:1 1 144px}strong{display:block;font-size:25px}
+article{margin:10px 0;padding:16px}article p{margin:8px 0}b{margin-right:8px}span{font-size:13px;font-weight:bold;padding:4px 8px;border-radius:6px;background:#d9ece6}
+.P1{background:#ffe0de;color:#8f1f19}.P2{background:#ffedc8;color:#704402}
+</style>
+<header><h1>Call review</h1>
+<form><label>Trigger secret<br><input type="password" autocomplete="off" required></label>
+<button>Refresh</button><button type="button" id="clear">Sign out</button></form></header>
+<p id="status" role="status">Enter the operator secret to load recent calls.</p>
+<div id="stats"></div><h2>Recent calls</h2><div id="calls"></div>
+<script>
+const input=document.querySelector('input'), statusLine=document.querySelector('#status'),
+  stats=document.querySelector('#stats'), calls=document.querySelector('#calls')
+const element=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el}
+function clearView(){stats.replaceChildren(); calls.replaceChildren(); sessionStorage.removeItem('trigger')}
+let revision=0
+document.querySelector('#clear').onclick=()=>{revision++;clearView();input.value='';statusLine.textContent='Signed out.'}
+async function refresh(event){
+  event?.preventDefault()
+  const key=input.value, id=++revision
+  clearView()
+  statusLine.textContent='Loading recent calls…'
+  async function get(path){
+    const res=await fetch('/api/'+path,{headers:{'X-Trigger-Secret':key},cache:'no-store'})
+    if(!res.ok) throw Error()
+    return res.json()
+  }
+  try{
+    const [m,rows]=await Promise.all([get('metrics'),get('calls')])
+    if(id!==revision)return
+    sessionStorage.setItem('trigger',key)
+    const rate=m.turnCount?Math.round(m.fallbackCount/m.turnCount*100):0
+    for(const [label,value] of [['Calls',m.totalCalls],['Completed',m.completedCalls],['Voice turns',m.turnCount],['Mean latency',m.avgLatencyMs+' ms'],['P95 latency',m.p95LatencyMs+' ms'],['Gemini fallback',rate+'%']]){
+      const cell=element('section','');cell.append(element('small',label),element('strong',value));stats.append(cell)
+    }
+    statusLine.textContent='Latest 100 calls · '+m.lookupCacheHits+' cache hits · '+m.lookupCacheMisses+' misses · '+m.recentErrors+' errors in the past hour'
+    if(!rows.length)calls.append(element('p','No calls yet.'))
+    for(const row of rows){
+      const card=element('article',''),tier=element('span',row.urgencyRating||row.status)
+      tier.className=row.urgencyRating||''
+      card.append(element('b',row.businessName||'Walk-up demo'),tier,element('p',row.summary||'No summary available.'),
+        element('small',[new Date(row.createdAt).toLocaleString(),row.caller||'Withheld',row.status,(row.turnCount||0)+' turns',(row.avgLatencyMs||0)+' ms average'].join(' · ')))
+      calls.append(card)
+    }
+  }catch{if(id===revision){clearView();statusLine.textContent='Unable to load calls. Check the secret and try again.'}}
+}
+document.querySelector('form').onsubmit=refresh
+input.value=sessionStorage.getItem('trigger')||''
+if(input.value)refresh()
+</script>
+</html>

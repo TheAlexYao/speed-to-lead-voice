@@ -1,7 +1,6 @@
-import { mutation, type MutationCtx } from "./_generated/server";
+import { query, mutation, type MutationCtx } from "./_generated/server";
 import { v } from "convex/values";
-
-const urgency = v.union(v.literal("P1"), v.literal("P2"), v.literal("P3"));
+import { callDetails } from "./schema";
 
 // logCallStart, the live transcript and Twilio's status callback can arrive in any order, so whichever
 // lands first creates the row.
@@ -42,16 +41,61 @@ export const appendTranscript = mutation({
   },
 });
 
+const terminal = ["completed", "busy", "failed", "no-answer", "canceled"];
+
 export const completeCall = mutation({
-  args: { callSid: v.string(), status: v.string(), durationSeconds: v.optional(v.number()), recordingUrl: v.optional(v.string()), transcript: v.optional(v.string()), summary: v.optional(v.string()), urgencyRating: v.optional(urgency), dispatchedAt: v.optional(v.number()) },
+  args: {
+    callSid: v.string(), status: v.string(), durationSeconds: v.optional(v.number()), recordingUrl: v.optional(v.string()),
+    transcript: v.optional(v.string()), dispatchedAt: v.optional(v.number()), ...callDetails,
+  },
   handler: async (ctx, args) => {
     const call = await findOrCreateCall(ctx, args.callSid);
-    await ctx.db.patch(call._id, { ...args, updatedAt: Date.now() });
-    if (call.leadId) await ctx.db.patch(call.leadId, { status: leadStatus(args.status) });
-    if (call.businessId && args.urgencyRating === "P1") {
-      const business = await ctx.db.get(call.businessId);
-      if (business?.ownerNotificationPhone) await ctx.db.patch(call._id, { dispatchedAt: args.dispatchedAt ?? Date.now() });
+    const status = terminal.includes(call.status) ? call.status : args.status;
+    const patch = { ...args, status };
+    if (call.summary) {
+      // A late status callback or second worker cannot overwrite the original intake.
+      for (const key of ["summary", "urgencyRating", "callerName", "issue", "zipCode", "callbackWindow", "isHomeownerOrAuthorized"] as const) delete patch[key];
     }
-    return { callId: call._id, businessId: call.businessId, leadId: call.leadId, urgencyRating: args.urgencyRating, status: args.status };
+    await ctx.db.patch(call._id, { ...patch, updatedAt: Date.now() });
+    if (call.leadId && call.status !== status) await ctx.db.patch(call.leadId, { status: leadStatus(status) });
+    return { callId: call._id, businessId: call.businessId, leadId: call.leadId, urgencyRating: call.urgencyRating ?? args.urgencyRating, status };
+  },
+});
+
+// An ordinary ConvexHttpClient has no operator identity. Verify a short-lived, purpose-specific
+// signature before reading any call records. The shared secret stays out of Convex arguments.
+const proof = { at: v.optional(v.number()), signature: v.optional(v.string()) };
+async function authorized(scope: string, { at, signature }: { at?: number; signature?: string }) {
+  const secret = process.env.STLV_TRIGGER_SECRET;
+  if (!secret || !at || Math.abs(Date.now() - at) > 60_000 || !signature || !/^[a-f0-9]{64}$/.test(signature)) return false;
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  const bytes = Uint8Array.from(signature.match(/../g)!, pair => parseInt(pair, 16));
+  return crypto.subtle.verify("HMAC", key, bytes, encoder.encode(`${scope}:${at}`));
+}
+
+export const claimSummary = mutation({
+  args: { callSid: v.string(), ...proof },
+  handler: async (ctx, args) => {
+    if (!await authorized(args.callSid, args)) return false;
+    const call = await findOrCreateCall(ctx, args.callSid);
+    if (call.summary || (call.summaryClaimedAt ?? 0) > Date.now() - 30_000) return null;
+    if (!call.transcript) return false;
+    await ctx.db.patch(call._id, { summaryClaimedAt: Date.now() });
+    return call.transcript;
+  },
+});
+
+export const listRecent = query({
+  args: proof,
+  handler: async (ctx, args) => {
+    if (!await authorized("recent", args)) return [];
+    const rows = await ctx.db.query("calls").order("desc").take(100);
+    return rows.filter(r => r.callSid).map(r => ({
+      callSid: r.callSid, status: r.status, durationSeconds: r.durationSeconds, businessName: r.businessName,
+      urgencyRating: r.urgencyRating, summary: r.summary, turnCount: r.turnCount, avgLatencyMs: r.avgLatencyMs,
+      latenciesMs: r.latenciesMs, fallbackCount: r.fallbackCount, createdAt: r.createdAt,
+      caller: r.caller && /^\+\d{8,15}$/.test(r.caller) ? r.caller.slice(0, 5) + "***" + r.caller.slice(-3) : undefined,
+    }));
   },
 });
