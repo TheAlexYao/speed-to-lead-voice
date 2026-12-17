@@ -86,9 +86,11 @@ Prompts, greetings and the spoken-text clean-up live in `src/prompts.ts`. The mo
 | Texts `DEMO`, or `/api/trigger-call` with only `archetype` | Call-back using that archetype |
 | `/api/trigger-call` with `businessSlug` | Call-back as that business (`businessSlug` wins over `archetype`) |
 
-Business profiles come from the Convex `businesses` table. Their text is sanitized and passed to the model as data, below fixed safety rules that take priority. If a profile cannot be loaded, the call continues without it.
+Business profiles come from the Convex `businesses` table. Their text is sanitized and passed to the model as data, below fixed safety rules that take priority. If a profile cannot be loaded, the call continues without it. Greetings are fixed lines in `src/prompts.ts` that use only the business name; a `greeting` stored in a profile is ignored.
 
-`npm run seed:demo` creates or updates the St. Pete demo profiles: `suncoast-demo`, `clog-kings`, `flow-pros`, `mitchell-roofing`, `phillips-ac`, `tidal-restoration` and `suncoast-electric`. It writes to the deployment in `CONVEX_URL`; add `-- --dry-run` to list the profiles without writing.
+When the caller talks over Sarah, Twilio sends an `interrupt` event and the reply in the call's memory is cut to what the caller heard.
+
+`npm run seed:demo` creates or updates the St. Pete demo profiles: `suncoast-demo`, `clog-kings`, `flow-pros`, `mitchell-roofing`, `phillips-ac`, `tidal-restoration` and `suncoast-electric`. Profiles can only be written with Convex access (`businesses:upsert` is an internal mutation), so the script runs `npx convex run` and needs `npx convex login` or `CONVEX_DEPLOY_KEY`. Deploy the functions first. Add `-- --prod` for the production deployment, `-- --dry-run` to list the profiles or `-- --json` to print them, both without writing.
 
 Every caller turn is one Cerebras request. The free tier allows 5 requests a minute for `gpt-oss-120b`, which a normal conversation exceeds; the caller then hears "Sorry, I had trouble with that" and the log shows `status=429`. Use a paid tier for real demos.
 
@@ -103,8 +105,9 @@ Only a text whose first word is `DEMO_KEYWORD` (default `DEMO`, any case, so `de
 1. Twilio signature. Missing or invalid: `403`.
 2. Keyword. Not the demo keyword: `200` with an empty `<Response/>`, no call.
 3. Sender allowlist (`STLV_TRIGGER_ALLOWED_PREFIXES`, default `+1813,+1727`). Outside it: `200` with the TwiML reply "Thanks! This demo is only available for Tampa Bay numbers right now.", no call.
-4. Rate limit: 3 per minute and 20 per rolling 24 hours for DEMO call-backs, in memory. Over it: `200` with the TwiML reply "Sorry, the demo is busy right now. Please try again shortly.", no call. Only texts that pass steps 1 to 3 count.
-5. The call-back.
+4. Duplicate delivery. A `MessageSid` already handled in the last 15 minutes (in memory, up to 1,000): `200` with an empty `<Response/>`, no call.
+5. Rate limit: 3 per minute and 20 per rolling 24 hours for DEMO call-backs, in memory. Over it: `200` with the TwiML reply "Sorry, the demo is busy right now. Please try again shortly.", no call. Only texts that pass steps 1 to 4 count.
+6. The call-back.
 
 The replies are TwiML `<Message>` elements in the webhook response, built with the Twilio helper (which escapes the text). The app makes no REST message send, but Twilio delivers the reply as a normal outbound SMS, billed as one. The SMS call-back has its own limiter with the same caps as `/api/trigger-call`, so public texts cannot use up the operator's trigger quota and the reverse. Together they allow at most 40 calls a day.
 

@@ -63,6 +63,7 @@ async function dial(t: TestContext, twiml: string, callSid: string, viaParameter
   ws.send(JSON.stringify({ type: "setup", callSid, customParameters }));
   return {
     url, heard, greeting: attribute("welcomeGreeting"),
+    send: (event: object) => ws.send(JSON.stringify(event)),
     say: async (...lines: string[]) => {
       const before = heard.length;
       for (const line of lines) ws.send(JSON.stringify({ type: "prompt", voicePrompt: line, last: true }));
@@ -133,6 +134,52 @@ test("DEMO <slug> text, plain DEMO text and trigger-call start the right demo", 
   assert.match(roofing.greeting, /^Hi Sam, thanks for reaching out\./);
   await roofing.say("hi");
   assert.match(server.sent.filter(s => s.kind === "llm").at(-1)!.body.messages[0].content, /roofing and storm damage company/);
+});
+
+test("an interruption trims the reply the caller was hearing, even while the next answer is being written", async t => {
+  const server = await startServer(t);
+  const call = await dial(t, await (await server.post("/twiml/conversation-relay", { CallSid: "CAcut" })).text(), "CAcut");
+  const llm = () => server.sent.filter(s => s.kind === "llm");
+  call.send({ type: "interrupt", utteranceUntilInterrupt: "Hey there, this is" }); // the greeting
+  await call.say("my AC is out");
+  call.send({ type: "interrupt" }); // no text: ignored
+  call.send({ type: "prompt", voicePrompt: "think slowly", last: true });
+  await until(() => llm().length === 2, "the slow turn");
+  call.send({ type: "interrupt", utteranceUntilInterrupt: "Okay, you", durationUntilInterruptMs: 400 });
+  await until(() => call.heard.length === 2, "the slow reply");
+  await call.say("are you there");
+  assert.deepEqual(llm().at(-1)!.body.messages.slice(1).map((m: any) => m.content), [
+    "my AC is out", "Okay, you [caller interrupted]", "think slowly", "Okay, you said: think slowly", "are you there",
+  ]);
+});
+
+test("a repeated MessageSid places one call and costs no quota", async t => {
+  const server = await startServer(t);
+  const text = async (MessageSid: string) => {
+    const res = await server.post("/api/sms-inbound", { From: "+17275550100", Body: "DEMO", MessageSid });
+    assert.equal(res.status, 200);
+    return res.text();
+  };
+  const calls = () => server.sent.filter(s => s.kind === "twilio").length;
+  const replies = await Promise.all(["SM1", "SM1", "SM1", "SM1", "SM1"].map(text));
+  assert.deepEqual(new Set(replies), new Set(["<Response></Response>"]));
+  await until(() => calls() === 1, "the call");
+  // The limit is 3 a minute, so these only fit if the repeats were not counted.
+  for (const sid of ["SM2", "SM3"]) assert.equal(await text(sid), "<Response></Response>");
+  await until(() => calls() === 3, "three calls");
+  assert.match(await text("SM4"), /demo is busy/);
+  assert.equal(calls(), 3);
+});
+
+test("a CONVEX_URL the client rejects falls back to the walk-up demo", async t => {
+  const server = await startServer(t, { CONVEX_URL: "https://stub.convex.site", DEMO_BUSINESS_SLUG: "clog-kings" });
+  const res = await server.post("/twiml/conversation-relay", { CallSid: "CAbadurl", From: "+17275550100" });
+  assert.equal(res.status, 200);
+  const call = await dial(t, await res.text(), "CAbadurl");
+  assert.equal(call.greeting, WALK_UP_GREETING);
+  await call.say("hello");
+  assert.equal(call.heard[0], "Okay, you said: hello");
+  assert.match(server.log(), /Business lookup for "clog-kings" failed: Invalid deployment address/);
 });
 
 test("call-status: 204 for an unknown call, 500 for a real failure", async t => {

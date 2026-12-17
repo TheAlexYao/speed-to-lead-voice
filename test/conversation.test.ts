@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ConvexError } from "convex/values";
-import { Conversation, MAX_HISTORY_MESSAGES, callSidFromEvent } from "../src/conversation.js";
+import { Conversation, MAX_HISTORY_MESSAGES, callSidFromEvent, markInterrupted } from "../src/conversation.js";
 import { errorMessage, isCallNotFound, normalizeSlug } from "../src/convex.js";
+import { RecentIds } from "../src/recent-ids.js";
 import { parseDemoSlug } from "../src/routes/trigger.js";
 
 test("history is capped at 24 messages after the system prompt and keeps the opening", () => {
@@ -17,6 +18,32 @@ test("history is capped at 24 messages after the system prompt and keeps the ope
   messages.slice(1).forEach((m, i) => assert.equal(m.role, i % 2 ? "assistant" : "user"));
   assert.deepEqual(conversation.withCaller("next").at(-1), { role: "user", content: "next" });
   assert.equal(conversation.messages.length, 25, "withCaller does not change the history");
+});
+
+test("an interrupted reply keeps only what the caller heard", () => {
+  const cut = (heard: string) => {
+    const conversation = new Conversation("rules");
+    const reply = conversation.addExchange("my AC is out", "I'm sorry to hear that. What's the ZIP code?");
+    markInterrupted(reply, heard);
+    return conversation.messages.at(-1)!.content;
+  };
+  assert.equal(cut("I'm sorry to hear "), "I'm sorry to hear [caller interrupted]");
+  assert.equal(cut(""), "[caller interrupted]");
+  assert.equal(cut("Thanks for calling"), "I'm sorry to hear that. What's the ZIP code?", "an interrupted greeting is not this reply");
+});
+
+test("RecentIds refuses repeats until they expire and never grows past its cap", () => {
+  let now = 0;
+  const ids = new RecentIds(1000, 2, () => now);
+  assert.equal(ids.claim("a"), true);
+  now = 999;
+  assert.equal(ids.claim("a"), false);
+  assert.equal(ids.claim("b"), true);
+  now = 1000;
+  assert.equal(ids.claim("a"), true, "expired");
+  assert.equal(ids.claim("c"), true, "evicts b, the oldest");
+  assert.equal(ids.claim("a"), false);
+  assert.equal(ids.claim("b"), true);
 });
 
 test("the setup event's callSid wins; other events and bad values keep the current one", () => {

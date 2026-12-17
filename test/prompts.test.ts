@@ -57,13 +57,27 @@ test("sanitizeField handles missing and non-string values", () => {
   assert.equal(sanitizeField("abcdef", 3), "abc");
 });
 
-test("greetings use the profile greeting, then the name, then a generic line", () => {
+test("greetings are fixed lines with the sanitized name; a stored greeting is ignored", () => {
   assert.equal(inboundGreeting(clogKings), "Thanks for calling Clog Kings Plumbing, this is Sarah on our AI reception demo. What can I help you with today?");
   assert.equal(outboundGreeting({ business: clogKings }), "Hi, thanks for reaching out to Clog Kings Plumbing. This is Sarah on our AI demo, how can I help?");
   assert.equal(outboundGreeting({ callerName: "Sam" }), "Hi Sam, thanks for reaching out. This is Sarah on our AI demo, how can I help?");
-  const custom = { ...clogKings, greeting: "Clog Kings, this is **Sarah**." };
-  assert.equal(inboundGreeting(custom), "Clog Kings, this is Sarah.");
-  assert.equal(outboundGreeting({ business: custom, callerName: "Sam" }), "Clog Kings, this is Sarah.");
+  const stored = { ...clogKings, name: "Clog <b>Kings</b>\n[laughs]", greeting: "A truck is on the way." };
+  assert.equal(inboundGreeting(stored), "Thanks for calling Clog b Kings /b laughs, this is Sarah on our AI reception demo. What can I help you with today?");
+  assert.equal(outboundGreeting({ business: stored, callerName: "Sam" }), "Hi Sam, thanks for reaching out to Clog b Kings /b laughs. This is Sarah on our AI demo, how can I help?");
+});
+
+test("cleanForSpeech removes stage directions and XML or SSML tags", () => {
+  const cases: Array<[string, string]> = [
+    ["[warmly] Got it. [pause] What's the ZIP code?", "Got it. What's the ZIP code?"],
+    ["Okay [sighs], that sounds rough [laughs].", "Okay, that sounds rough."],
+    ["One moment.<break time=\"1s\"/>Are you <emphasis level='strong'>safe</emphasis>?", "One moment. Are you safe?"],
+    ["- [x] AC repair\n- [excited] <b>Drains</b>", "AC repair, Drains"],
+    ["[[whispers] softly] Sure. *[pause]*", "softly Sure."],
+    ["See [our site](https://example.com) [smiles]", "See our site"],
+    ["Is it < 80 or > 85 in there?", "Is it < 80 or > 85 in there?"],
+    ["[laughs]<break/>", ""],
+  ];
+  for (const [input, expected] of cases) assert.equal(cleanForSpeech(input), expected);
 });
 
 test("cleanForSpeech removes markdown and keeps the words", () => {

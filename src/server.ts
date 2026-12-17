@@ -6,7 +6,7 @@ import triggerRoutes, { triggerConfigSummary } from "./routes/trigger.js";
 import { signatureValidationEnabled, validTwilioUpgrade, validateTwilioSignature } from "./twilio-signature.js";
 import { RELAY_PATH, conversationRelayTwiml, relayUrl } from "./relay.js";
 import { buildSystemPrompt, cleanForSpeech, inboundGreeting, knownArchetype } from "./prompts.js";
-import { Conversation, callSidFromEvent, validCallSid, type ChatMessage, type RelayEvent } from "./conversation.js";
+import { Conversation, callSidFromEvent, markInterrupted, validCallSid, type ChatMessage, type RelayEvent } from "./conversation.js";
 import { errorMessage, findBusiness, normalizeSlug, tryConvexMutation } from "./convex.js";
 
 // Fail fast: every Twilio signature check and every call URL depends on these two.
@@ -59,6 +59,7 @@ wss.on("connection", (ws: WebSocket, request) => {
   let archetype = knownArchetype(url.searchParams.get("archetype"));
   let conversation: Promise<Conversation> | undefined;
   let turn = 0;
+  let lastReply: ChatMessage | undefined;
   // Turns run one at a time, so a fast talker cannot scramble the history. Transcript writes have
   // their own queue: they stay in order but never hold up speech.
   let turns = Promise.resolve();
@@ -79,7 +80,7 @@ wss.on("connection", (ws: WebSocket, request) => {
     try { answer = await generateResponse(history.withCaller(callerText), `call=${callSid?.slice(-6) ?? "unknown"} turn=${turn}`) || RETRY_LINE; }
     catch (error) { console.error("ConversationRelay turn failed:", errorMessage(error)); }
     say(answer);
-    history.addExchange(callerText, answer);
+    lastReply = history.addExchange(callerText, answer);
     record("Sarah", answer);
   };
 
@@ -93,6 +94,12 @@ wss.on("connection", (ws: WebSocket, request) => {
       businessSlug ??= normalizeSlug(event.customParameters?.businessSlug);
       archetype ??= knownArchetype(event.customParameters?.archetype);
       void loadConversation();
+      return;
+    }
+    if (event.type === "interrupt") {
+      // Pick the reply now: a turn still waiting on the model may add a newer one before this runs.
+      const reply = lastReply, heard = event.utteranceUntilInterrupt;
+      if (reply && typeof heard === "string") turns = turns.then(() => markInterrupted(reply, heard));
       return;
     }
     if (event.type !== "prompt" || event.last === false) return;

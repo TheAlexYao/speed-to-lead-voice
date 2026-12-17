@@ -4,6 +4,7 @@ import twilio from "twilio";
 import { validateTwilioSignature } from "../twilio-signature.js";
 import { conversationRelayTwiml, relayUrl } from "../relay.js";
 import { SlidingWindowLimiter } from "../rate-limit.js";
+import { RecentIds } from "../recent-ids.js";
 import { DEFAULT_ARCHETYPE, knownArchetype, outboundGreeting } from "../prompts.js";
 import { convexConfigured, convexMutation, findBusiness, isCallNotFound, normalizeSlug, tryConvexMutation } from "../convex.js";
 
@@ -106,9 +107,9 @@ router.post("/trigger-call", requireTriggerSecret, triggerRateLimit, async (req,
 
 // Only a text whose first word is the demo keyword (DEMO_KEYWORD, default "DEMO", any case)
 // starts a call-back. Other texts get an empty TwiML reply and no call.
-// Order: signature (middleware, 403) -> keyword -> allowlist -> rate limit -> call. The allowlist
-// and rate-limit refusals answer with a TwiML <Message> (HTTP 200) built by the Twilio helper,
-// which escapes the text; no REST message send and no call.
+// Order: signature (middleware, 403) -> keyword -> allowlist -> duplicate check -> rate limit ->
+// call. The allowlist and rate-limit refusals answer with a TwiML <Message> (HTTP 200) built by the
+// Twilio helper, which escapes the text; no REST message send and no call.
 const demoKeyword = (process.env.DEMO_KEYWORD || "DEMO").trim().toUpperCase();
 const firstWord = (text: string) => text.trim().toUpperCase().match(/^[A-Z0-9]+/)?.[0] ?? "";
 // "DEMO clog-kings" asks for that business's demo. A second word that matches no profile ("DEMO
@@ -116,6 +117,9 @@ const firstWord = (text: string) => text.trim().toUpperCase().match(/^[A-Z0-9]+/
 export function parseDemoSlug(body: string): string | undefined {
   return normalizeSlug(body.trim().split(/\s+/)[1]?.replace(/[.,!?]+$/, ""));
 }
+// Twilio resends a webhook it got no timely answer to, with the same MessageSid. A claim is kept even
+// when the call fails, because a failed request may still have rung the phone.
+const handledMessages = new RecentIds(15 * 60_000, 1000);
 const SMS_NOT_ALLOWED_REPLY = "Thanks! This demo is only available for Tampa Bay numbers right now.";
 const SMS_BUSY_REPLY = "Sorry, the demo is busy right now. Please try again shortly.";
 const twimlMessage = (text: string) => { const reply = new twilio.twiml.MessagingResponse(); reply.message(text); return reply.toString(); };
@@ -132,6 +136,11 @@ router.post("/sms-inbound", validateTwilioSignature, async (req, res) => {
     if (!isAllowedDestination(to)) {
       console.warn(`DEMO text from ${to.slice(0, 4)}… is outside STLV_TRIGGER_ALLOWED_PREFIXES; replied, no call placed`);
       return res.type("text/xml").send(twimlMessage(SMS_NOT_ALLOWED_REPLY));
+    }
+    const messageSid = req.body?.MessageSid;
+    if (typeof messageSid === "string" && messageSid && !handledMessages.claim(messageSid)) {
+      console.info("Duplicate delivery of a DEMO text; no second call placed");
+      return res.type("text/xml").send("<Response></Response>");
     }
     if (!smsCallbackLimiter.take().ok) {
       console.warn("Rate-limited DEMO text call-back; replied, no call placed");

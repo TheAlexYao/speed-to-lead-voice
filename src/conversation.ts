@@ -22,11 +22,23 @@ export class Conversation {
     return [...this.messages, { role: "user", content: text }];
   }
 
-  addExchange(caller: string, assistant: string): void {
-    this.turns.push({ role: "user", content: caller }, { role: "assistant", content: assistant });
+  // Returns the stored reply, so an interruption can be recorded on it later.
+  addExchange(caller: string, assistant: string): ChatMessage {
+    const reply: ChatMessage = { role: "assistant", content: assistant };
+    this.turns.push({ role: "user", content: caller }, reply);
     const excess = this.turns.length - MAX_HISTORY_MESSAGES;
     if (excess > 0) this.turns.splice(PINNED_MESSAGES, excess);
+    return reply;
   }
+}
+
+// Cuts a reply down to what the caller heard before talking over it. Text that is not part of the
+// reply (Twilio also reports interruptions of the greeting) changes nothing.
+export function markInterrupted(reply: ChatMessage, heard: string): void {
+  const spoken = heard.trim();
+  const start = reply.content.indexOf(spoken);
+  if (start < 0) return;
+  reply.content = `${reply.content.slice(0, start + spoken.length)} [caller interrupted]`.trim();
 }
 
 export interface RelayEvent {
@@ -35,6 +47,7 @@ export interface RelayEvent {
   customParameters?: Record<string, unknown>;
   voicePrompt?: unknown;
   prompt?: unknown;
+  utteranceUntilInterrupt?: unknown;
   last?: boolean;
 }
 

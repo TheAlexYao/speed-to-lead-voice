@@ -39,8 +39,8 @@ export async function tryConvexMutation(name: string, args: Record<string, unkno
 export const errorMessage = (error: unknown) =>
   (error instanceof Error ? error.message : String(error)).split(/\bObject:/)[0].replace(/\+?\d{10,15}/g, "[number]").trim().slice(0, 300);
 
-// convex/calls.ts throws ConvexError("Call not found"), whose data survives production deployments.
-// A plain Error message (older deployed functions) is only visible from a dev deployment.
+// convex/calls.ts now creates a missing call row. Functions deployed before that change still throw
+// ConvexError("Call not found"), or a plain Error whose message only a dev deployment shows.
 export const isCallNotFound = (error: unknown): boolean =>
   (error instanceof ConvexError && error.data === "Call not found") || (error instanceof Error && error.message.includes("Call not found"));
 
@@ -57,9 +57,9 @@ export async function findBusiness(slug: string | undefined): Promise<BusinessPr
   if (!slug) return undefined;
   const cached = profiles.get(slug);
   if (cached && Date.now() - cached.at < PROFILE_TTL_MS) return cached.business;
-  const client = convexClient();
-  if (!client) return undefined;
   try {
+    const client = convexClient(); // throws on a malformed CONVEX_URL, such as a .convex.site address
+    if (!client) return undefined;
     const business = await withTimeout(client.query(makeFunctionReference<"query", any, any>("businesses:getBySlug"), { slug }), "businesses:getBySlug") as BusinessProfile | null;
     if (!business) { profiles.delete(slug); console.warn(`No business profile for slug "${slug}"`); return undefined; }
     profiles.set(slug, { business, at: Date.now() });

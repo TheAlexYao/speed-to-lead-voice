@@ -1,7 +1,8 @@
-import { mutation, query } from "./_generated/server";
+import { internalMutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
-export const upsert = mutation({
+// Internal: only the Convex CLI or dashboard can write profiles (npm run seed:demo), never a public client.
+export const upsert = internalMutation({
   args: {
     slug: v.string(), name: v.string(), phone: v.optional(v.string()),
     emergencyTiers: v.optional(v.string()), serviceArea: v.optional(v.string()),

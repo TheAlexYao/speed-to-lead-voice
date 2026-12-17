@@ -12,13 +12,14 @@ globalThis.fetch = async (input, init) => {
     process.send({ kind: "llm", body });
     const said = body.messages.at(-1).content;
     if (said === "break the model") return json({}, 500);
+    if (said === "think slowly") await new Promise(resolve => setTimeout(resolve, 300));
     return json({ choices: [{ message: { content: `**Okay**, you said: ${said}` } }] });
   }
   if (!url.startsWith("https://stub.convex.cloud/")) throw new Error(`Unexpected request to ${url}`);
   const args = body.args[0];
   process.send({ kind: "convex", path: body.path, args });
   if (mode === "down") throw new Error("Convex is down");
-  if (body.path === "businesses:getBySlug") return json({ status: "success", value: args.slug === "clog-kings" ? { _id: "biz1", slug: "clog-kings", name: "Clog Kings Plumbing" } : null });
+  if (body.path === "businesses:getBySlug") return json({ status: "success", value: args.slug === "clog-kings" ? { _id: "biz1", slug: "clog-kings", name: "Clog Kings Plumbing", greeting: "Stored greeting that must never play." } : null });
   if (body.path === "calls:completeCall" && args.callSid === "CAmissing") return json({ status: "error", errorMessage: "Server Error", errorData: "Call not found" });
   if (body.path === "calls:completeCall" && args.callSid === "CAbroken") return json({ status: "error", errorMessage: "Server Error" });
   return json({ status: "success", value: body.path === "calls:createLead" ? "lead1" : "ok" });

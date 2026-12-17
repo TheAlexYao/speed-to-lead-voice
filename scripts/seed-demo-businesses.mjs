@@ -1,17 +1,19 @@
 // Creates or updates the St. Pete demo business profiles in Convex. Safe to run again: the upsert
 // is keyed by slug. Public business information only, no personal contact details.
-// Usage: npm run seed:demo [-- --dry-run]   (needs CONVEX_URL from the environment, .env or BWS)
 //
-// No profile sets a greeting: the app then picks "Thanks for calling ..." for inbound calls and
-// "Thanks for reaching out to ..." for call-backs.
-import "dotenv/config";
-import { ConvexHttpClient } from "convex/browser";
-import { makeFunctionReference } from "convex/server";
+// businesses:upsert is an internal mutation, so this goes through the Convex CLI and needs a machine
+// with Convex access: `npx convex login`, or CONVEX_DEPLOY_KEY from the environment, .env or BWS.
+// Usage: npm run seed:demo [-- --prod | --dry-run | --json]
+//   --prod     write to the project's production deployment (a deploy key always picks its own)
+//   --dry-run  list the profiles, write nothing
+//   --json     print the profiles as JSON, write nothing
+import { spawnSync } from "node:child_process";
+import { pathToFileURL, fileURLToPath } from "node:url";
 
 const PLUMBING_TIERS = "Emergency: active flooding, burst pipe, sewage backing up into the home. Same day: backed-up drain, no water, leaking water heater. Routine: fixture installs, maintenance, estimates.";
 const HVAC_TIERS = "Emergency: burning smell, smoke or sparks from equipment. Same day: no AC in the heat, system leaking water. Routine: tune-ups, maintenance, replacement estimates.";
 
-const businesses = [
+export const businesses = [
   {
     slug: "suncoast-demo",
     name: "Suncoast Air & Plumbing",
@@ -63,28 +65,27 @@ const businesses = [
   },
 ];
 
-if (process.argv.includes("--dry-run")) {
-  for (const business of businesses) console.log(`${business.slug}: ${business.name}`);
-  console.log("Dry run: nothing written");
-  process.exit(0);
+function seed(flags) {
+  if (flags.includes("--json")) return console.log(JSON.stringify(businesses, null, 2));
+  if (flags.includes("--dry-run")) {
+    for (const business of businesses) console.log(`${business.slug}: ${business.name}`);
+    return console.log("Dry run: nothing written");
+  }
+  const target = flags.includes("--prod") ? ["--prod"] : [];
+  for (const business of businesses) {
+    const { status, error } = spawnSync("npx", ["convex", "run", ...target, "businesses:upsert", JSON.stringify(business)], {
+      cwd: fileURLToPath(new URL("..", import.meta.url)),
+      stdio: ["inherit", "ignore", "inherit"],
+    });
+    if (status !== 0) {
+      // Usually missing access or a wrong deployment, so the other profiles would fail the same way.
+      console.error(`Could not save ${business.slug}${error ? `: ${error.message}` : ""}; stopped. It is safe to run this again.`);
+      process.exitCode = 1;
+      return;
+    }
+    console.log(`Saved ${business.slug}: ${business.name}`);
+  }
+  console.log(`Done: ${businesses.length} demo businesses are up to date`);
 }
 
-const url = process.env.CONVEX_URL;
-if (!url) {
-  console.error("Set CONVEX_URL (environment, .env or BWS) to the Convex deployment to seed");
-  process.exit(1);
-}
-const convex = new ConvexHttpClient(url);
-const upsert = makeFunctionReference("businesses:upsert");
-let failed = 0;
-for (const business of businesses) {
-  try {
-    await convex.mutation(upsert, business);
-    console.log(`Saved ${business.slug}: ${business.name}`);
-  } catch (error) {
-    failed += 1;
-    console.error(`Could not save ${business.slug}: ${error instanceof Error ? error.message : error}`);
-  }
-}
-if (failed) process.exit(1);
-console.log(`Done: ${businesses.length} demo businesses are up to date`);
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) seed(process.argv.slice(2));

@@ -8,11 +8,11 @@ This document is the repository's operating guide for autonomous coding agents, 
 
 `src/routes/trigger.ts` exposes `POST /api/sms-inbound` (mounted under `/api` by `src/server.ts`). Twilio posts form-encoded SMS fields; the handler validates that `From` looks like an E.164 number, reads Twilio credentials, and uses the Twilio REST client to start an outbound call to that sender. The call's TwiML URL is `/twiml/conversation-relay`, and a status callback is configured. The webhook returns an empty TwiML response to acknowledge the inbound message.
 
-Twilio-facing HTTP routes check `X-Twilio-Signature` through `src/twilio-signature.ts`; it is on unless `TWILIO_VALIDATE_SIGNATURE=false`. Before exposing call initiation publicly, also add idempotency against webhook retries, rate limiting, robust error reporting, and opt-out/consent handling. A successful outbound call does not mean the lead was qualified or reached.
+Twilio-facing HTTP routes check `X-Twilio-Signature` through `src/twilio-signature.ts`; it is on unless `TWILIO_VALIDATE_SIGNATURE=false`. DEMO texts are deduplicated by `MessageSid` (`src/recent-ids.ts`) and rate limited, both in memory. Before exposing call initiation publicly, also add robust error reporting and opt-out/consent handling. A successful outbound call does not mean the lead was qualified or reached.
 
 ### ConversationRelay WebSocket
 
-The TwiML endpoint connects a call to `wss://<PUBLIC_BASE_URL host>/ws/conversation-relay`. The HTTP server validates `X-Twilio-Signature` on the handshake (403 otherwise), then upgrades that route to a WebSocket, and the handler currently accepts ConversationRelay `prompt` events and replies with a text-token message. Verify current Twilio ConversationRelay protocol documentation and account configuration before changing event shapes, lifecycle handling, or audio playback. Do not send arbitrary audio frames unless the selected Twilio transport explicitly supports them.
+The TwiML endpoint connects a call to `wss://<PUBLIC_BASE_URL host>/ws/conversation-relay`. The HTTP server validates `X-Twilio-Signature` on the handshake (403 otherwise), then upgrades that route to a WebSocket, and the handler accepts ConversationRelay `setup`, `prompt` and `interrupt` events. It answers a prompt with a text-token message and, on an interrupt, cuts the last reply in the call's memory to what the caller heard. Verify current Twilio ConversationRelay protocol documentation and account configuration before changing event shapes, lifecycle handling, or audio playback. Do not send arbitrary audio frames unless the selected Twilio transport explicitly supports them.
 
 ### LLM and voice generation
 
@@ -22,7 +22,7 @@ Caller-facing speech comes from ConversationRelay with `ttsProvider="ElevenLabs"
 
 ### Convex data layer
 
-`convex/schema.ts` defines `businesses` (with `by_name`) and `calls` (with `by_caller`). `convex/businesses.ts` and `convex/calls.ts` hold the functions; the server calls them through `src/convex.ts` to load business profiles, log leads and calls, append transcripts and complete calls. Convex failures are logged and never end a call. Lead qualification and urgency ratings are not written yet.
+`convex/schema.ts` defines `businesses` (with `by_name`) and `calls` (with `by_caller`). `convex/businesses.ts` and `convex/calls.ts` hold the functions; the server calls them through `src/convex.ts` to load business profiles, log leads and calls, append transcripts and complete calls. Call mutations create the `calls` row when it is missing, because they can arrive in any order. `businesses:upsert` is internal: profiles are written only through the Convex CLI (`npm run seed:demo`). Convex failures are logged and never end a call. Lead qualification and urgency ratings are not written yet.
 
 ## 2. Environment variables and secret contracts
 
