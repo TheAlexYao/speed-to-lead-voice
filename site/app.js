@@ -57,34 +57,34 @@
     plumbing: {
       trade: "Plumbing",
       business: "Suncoast Air & Plumbing",
-      urgency: "P1 Emergency",
+      urgency: "Urgent",
       badgeClass: "badge-p1",
       script: "Hi, I'm calling about Suncoast Air & Plumbing. A pipe burst under my kitchen sink and water is spreading fast.",
-      next: "Is the water shut off, and are you the homeowner or authorized to approve the repair? What is the service ZIP, and what callback window works?",
+      next: "She checks whether the water is shut off, asks if you own the home, and grabs your ZIP code and best time for a callback.",
     },
     hvac: {
-      trade: "HVAC",
+      trade: "AC & Heating",
       business: "Bayshore Comfort Heating & Cooling",
-      urgency: "P2 Same day",
+      urgency: "Same day",
       badgeClass: "badge-p2",
       script: "Hi, our AC stopped cooling last night. Can someone come out today?",
-      next: "Is anyone in the home elderly, an infant, or struggling with the heat? What ZIP are you in, and when can the crew call you back?",
+      next: "She checks if anyone at home is struggling with the heat, grabs your ZIP code, and asks when your crew should call back.",
     },
     roofing: {
       trade: "Roofing",
       business: "Pinellas Ridge Roofing",
-      urgency: "P1 Emergency",
+      urgency: "Urgent",
       badgeClass: "badge-p1",
       script: "Hi, a storm tore shingles off our roof and water is coming through the ceiling in the hallway.",
-      next: "Is the leak active right now? Are you the homeowner, and what ZIP is the house in?",
+      next: "She asks if it is still leaking right now, confirms you are the homeowner, and takes your ZIP code.",
     },
     custom: {
-      trade: "Custom URL",
-      business: "Your own company",
+      trade: "Your business",
+      business: "Try your own shop",
       urgency: "Custom",
       badgeClass: "badge-custom",
       script: "Hi, my company is yourcompany.com. We do [your trade] in St. Pete.",
-      next: "If the site is reachable, Sarah greets you as that company and asks how she can help. Then pitch a real job, like a burst pipe or a dead AC.",
+      next: "Sarah checks your website, greets you as your own company, and handles whatever job you throw at her.",
     },
   };
 
@@ -133,21 +133,19 @@
     {
       speaker: "Sarah",
       text: "Thanks for calling Suncoast Air & Plumbing, this is Sarah. How can I help?",
-      tag: "Site lookup 395 ms · ~260 ms",
       intake: { business: "Suncoast Air & Plumbing" },
     },
     {
       speaker: "Caller",
       text: "Hi, a pipe burst under our kitchen sink and water is going everywhere.",
-      intake: { urgency: "P1", issue: "Burst pipe under kitchen sink, water spreading" },
+      intake: { urgency: "Urgent", issue: "Burst pipe under kitchen sink, water spreading" },
     },
     {
       speaker: "Sarah",
-      text: "That sounds urgent, I'm marking this as an emergency. Are you the homeowner or authorized to approve the repair?",
-      tag: "~260 ms",
+      text: "That sounds urgent, I'm marking this as an emergency. Are you the homeowner or able to approve the repair?",
       interruptedAfter: "That sounds urgent, I'm marking this as an emergency.",
       barge: { speaker: "Caller", text: "Yes, I own the home, and I already shut the main water off." },
-      intake: { authorized: "Yes, homeowner; main water shut off" },
+      intake: { authorized: "Yes, homeowner (main water shut off)" },
     },
     {
       speaker: "Caller",
@@ -156,10 +154,9 @@
     },
     {
       speaker: "Sarah",
-      text: "Thanks Dana. I've logged this as a P1 emergency for Suncoast Air & Plumbing. The on-call team will call you back within 30 minutes. If water is near electrical outlets, stay clear.",
-      tag: "~260 ms",
+      text: "Thanks Dana. I've marked this as urgent for Suncoast Air & Plumbing. The on-call team will call you back within 30 minutes. If water is near electrical outlets, stay clear.",
       intake: {
-        summary: "P1 burst pipe under kitchen sink, water spreading. Homeowner shut off main. Wants callback within 30 minutes.",
+        summary: "Urgent burst pipe under kitchen sink, water spreading. Homeowner shut off main. Wants a callback within 30 minutes.",
       },
     },
   ];
@@ -185,7 +182,7 @@
   const resetIntake = () => {
     for (const row of document.querySelectorAll(".intake-row")) {
       const dd = row.querySelector("dd");
-      if (dd) dd.textContent = "Pending";
+      if (dd) dd.textContent = "Waiting...";
       row.classList.remove("is-filled");
     }
     if (intakeUrgency) {
@@ -199,7 +196,7 @@
     const head = el("div", "turn-head");
     head.appendChild(el("span", "turn-speaker", speaker));
     if (opts.tag) head.appendChild(el("span", "turn-latency", opts.tag));
-    if (opts.barge) head.appendChild(el("span", "barge-tag", "[Barge-in]"));
+    if (opts.barge) head.appendChild(el("span", "barge-tag", "Interrupted"));
     item.appendChild(head);
     const body = el("p", "turn-text");
     if (opts.interruptedAfter && text.startsWith(opts.interruptedAfter)) {
@@ -241,11 +238,11 @@
   };
 
   const updateStatus = () => {
-    if (turnCount) turnCount.textContent = "Turn " + shown + " of " + turns.length;
+    if (turnCount) turnCount.textContent = "Step " + shown + " of " + turns.length;
     if (callStatus) {
-      if (shown === 0) callStatus.textContent = "Press Next turn to start the call.";
-      else if (shown < turns.length) callStatus.textContent = "Turn " + shown + " shown. Press Next turn to continue.";
-      else callStatus.textContent = "Sample intake complete. No database write occurs during this replay. Press Reset to replay.";
+      if (shown === 0) callStatus.textContent = "Press Next to start the sample call.";
+      else if (shown < turns.length) callStatus.textContent = "Step " + shown + " of " + turns.length + ". Press Next to keep going.";
+      else callStatus.textContent = "Sample call finished. Press Reset to play it again.";
     }
     if (nextBtn) nextBtn.disabled = shown >= turns.length;
   };

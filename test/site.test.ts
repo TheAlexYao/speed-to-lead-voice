@@ -80,7 +80,8 @@ test("site/ ships the static assets with clean, public-safe copy", async () => {
   assert.doesNotMatch(index, /<script(?![^>]*\bsrc=)/i);
   assert.match(index, /href="tel:\+17272973038"/);
   assert.match(index, /rel="canonical" href="https:\/\/speed-to-lead-voice\.pages\.dev\/"/);
-  assert.match(index, /SAMPLE WALKTHROUGH \(NOT A LIVE RECORDING\)/);
+  assert.match(index, /<p class="eyebrow">SAMPLE CALL<\/p>/);
+  assert.doesNotMatch(index + "\n" + app, /\b(SSRF|ConversationRelay|WebSocket|Cerebras|Convex|ElevenLabs|TwiML|HMAC|barge-in|failover|429)\b/i);
   assert.match(index, /src="\.\/hero-phone\.webp"[^>]*class="hero-phone"/);
   assert.match(await readFile(file("../site/qr-call.svg"), "utf8"), /^<svg[\s\S]*#142426/);
   assert.match(combined, /speed-to-lead-voice\.pages\.dev/);
