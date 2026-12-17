@@ -377,29 +377,29 @@ a:hover {
   transform: none;
 }
 
-@media (min-width: 769px) and (max-height: 900px) {
+@media (min-width: 769px) and (max-height: 920px) {
   .hero-grid {
     padding-block: 36px 52px;
   }
 
   .hero-phone {
-    width: min(100%, 366px);
+    width: min(100%, 360px);
   }
 }
 
-@media (min-width: 769px) and (max-height: 820px) {
+@media (min-width: 769px) and (max-height: 840px) {
   .hero-grid {
     padding-block: 24px 36px;
   }
 
   .hero-phone {
-    width: min(100%, 310px);
+    width: min(100%, 304px);
   }
 }
 
 @media (min-width: 769px) and (max-height: 700px) {
   .hero-grid {
-    padding-block: 28px 24px;
+    padding-block: 24px 20px;
   }
 
   .hero h1 {
@@ -407,7 +407,7 @@ a:hover {
   }
 
   .hero-phone {
-    width: min(100%, 260px);
+    width: min(100%, 248px);
   }
 }
 
@@ -835,9 +835,13 @@ a:hover {
   display: block;
 }
 
-@media (min-width: 1021px) {
+.prompt-card {
+  min-height: 420px;
+}
+
+@media (max-width: 1020px) {
   .prompt-card {
-    min-height: 394px;
+    min-height: 448px;
   }
 }
 
@@ -1037,7 +1041,13 @@ a:hover {
 }
 
 .intake-row[data-field="summary"] dd {
-  min-height: 5.8em;
+  min-height: 6.8em;
+}
+
+@media (min-width: 1021px) and (max-width: 1080px) {
+  .intake-row[data-field="summary"] dd {
+    min-height: 9.8em;
+  }
 }
 
 .intake-row dt {
@@ -1255,6 +1265,10 @@ a:hover {
   .intake-row {
     grid-template-columns: 96px minmax(0, 1fr);
     gap: 10px;
+  }
+
+  .intake-row[data-field="summary"] dd {
+    min-height: 8.6em;
   }
 
   .call-controls {
@@ -1499,6 +1513,7 @@ a:hover {
 @media (max-width: 560px) {
   .prompt-card {
     padding: 22px 18px;
+    min-height: 480px;
   }
 
   .prompt-card-head {
@@ -1521,6 +1536,7 @@ a:hover {
 }
 
 @media (pointer: coarse) {
+  .brand,
   .btn-small,
   .text-link,
   .pill,
