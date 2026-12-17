@@ -7,6 +7,7 @@
   <meta name="description" content="AI receptionist for Tampa Bay contractors. Sarah answers right away, learns your business from your website, handles interruptions naturally, and saves every job detail for you. Call (727) 297-3038.">
   <link rel="canonical" href="https://speed-to-lead-voice.pages.dev/">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
   <meta name="theme-color" content="#f7f3f0">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Speed to Lead">
@@ -51,7 +52,7 @@
         <div class="hero-copy">
           <p class="eyebrow">FOR TAMPA BAY</p>
           <h1>Every call<br>answered.<br>Instantly.</h1>
-          <p class="subhead">Sarah answers your calls and takes job details while you work.</p>
+          <p class="subhead">Sarah is your AI receptionist. She answers calls and takes job details while you work.</p>
           <div class="cta-row">
             <a class="btn btn-primary btn-large hero-cta-desktop" href="#demo">Call the live demo</a>
             <a class="btn btn-primary btn-large hero-cta-mobile" href="tel:+17272973038">Call (727) 297-3038</a>
@@ -91,7 +92,7 @@
       </div>
 
       <div class="jobsite-moment">
-        <img src="./photo-jobsite.webp" alt="Tampa Bay technician tightening a copper pipe fitting on a residential outdoor AC unit in morning sunlight" width="1152" height="864" decoding="sync" class="jobsite-photo">
+        <img src="./photo-jobsite.webp" srcset="./photo-jobsite-1440.webp 1440w, ./photo-jobsite.webp 2880w" sizes="100vw" alt="Tampa Bay technician tightening a copper pipe fitting on a residential outdoor AC unit in morning sunlight" width="2880" height="2160" decoding="sync" class="jobsite-photo">
         <div class="wrap jobsite-overlay">
           <h2>Keep working.<br>We’ll pick up.</h2>
           <ul class="jobsite-points">
@@ -112,11 +113,11 @@
 
         <div class="demo-controls">
           <p class="live-label"><span class="live-dot" aria-hidden="true"></span>LIVE DEMO LINE</p>
-          <h2>Call Sarah. Try to stump her.</h2>
+          <h2>Call Sarah.<br>Try to stump her.</h2>
           <p class="demo-lede">Call Sarah and say your business name, or try one of these examples.</p>
 
           <div class="demo-actions">
-            <a class="btn btn-light btn-large" href="tel:+17272973038">Call (727) 297-3038</a>
+            <a class="btn btn-light btn-large" href="tel:+17272973038">Call <span id="demo-number">(727) 297-3038</span></a>
             <button class="btn btn-dark-ghost" type="button" id="copy-number" data-copy="+1 (727) 297-3038">Copy number</button>
             <div class="qr-wrap">
               <img class="qr-image" src="./qr-call.svg" width="84" height="84" alt="QR code that dials the live demo number +1 727 297 3038">
@@ -137,7 +138,9 @@
               <h3 id="demo-business">Pelican Cove Plumbing &amp; Air</h3>
               <span class="badge badge-p1" id="demo-urgency">Urgent</span>
             </div>
-            <p class="prompt-label">When Sarah asks for your business, say this</p>
+            <p class="prompt-label">First, say your business name</p>
+            <p class="prompt-step-one" id="demo-step-one"></p>
+            <p class="prompt-label prompt-label-second">When Sarah answers, describe the problem</p>
             <p class="prompt-script" id="demo-script"></p>
             <div class="prompt-script-foot">
               <button class="btn btn-dark-ghost btn-small" type="button" id="copy-script">Copy script</button>
@@ -166,7 +169,7 @@
               <span class="mono-chip" id="call-turn-count">2 of 5</span>
               <span class="progress-track" aria-hidden="true"><span class="progress-fill" id="progress-fill"></span></span>
             </div>
-            <ol class="transcript" id="transcript" aria-live="polite" aria-label="Sample call conversation"></ol>
+            <ol class="transcript" id="transcript" tabindex="0" aria-live="polite" aria-label="Sample call conversation"></ol>
             <div class="call-footer">
               <div class="call-controls">
                 <button class="btn btn-primary btn-small" type="button" id="call-next">Next</button>
@@ -203,7 +206,7 @@
       <div class="wrap how-grid">
         <div class="how-copy">
           <p class="eyebrow">HOW IT WORKS</p>
-          <h2>What happens when someone calls?</h2>
+          <h2>How Sarah handles a call.</h2>
           <ol class="how-steps">
             <li class="how-step">
               <span class="how-num">01</span>

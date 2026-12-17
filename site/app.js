@@ -67,36 +67,41 @@
 
   // Demo line: copy the number.
   const copyNumber = $("#copy-number");
-  if (copyNumber) wireCopy(copyNumber, () => copyNumber.dataset.copy || "");
+  const demoNumber = $("#demo-number");
+  if (copyNumber) wireCopy(copyNumber, () => copyNumber.dataset.copy || "", "Copied", demoNumber);
 
-  // Demo prompt cards.
+  // Demo prompt cards (two distinct turns so the live business-name parser matches cleanly).
   const scenarios = {
     plumbing: {
       business: "Pelican Cove Plumbing & Air",
       urgency: "Urgent",
       badgeClass: "badge-p1",
-      script: "Pelican Cove Plumbing & Air. A pipe burst under my sink and water is spreading fast.",
+      stepOne: "Pelican Cove Plumbing & Air",
+      script: "A pipe burst under my sink and water is spreading fast.",
       next: "She checks whether the water is shut off, asks if you own the home, and grabs your ZIP code and best time for a callback.",
     },
     hvac: {
       business: "Bayshore Comfort Heating & Cooling",
       urgency: "Same day",
       badgeClass: "badge-p2",
-      script: "Bayshore Comfort Heating & Cooling. Our AC stopped cooling last night. Can someone come out today?",
+      stepOne: "Bayshore Comfort Heating & Cooling",
+      script: "Our AC stopped cooling last night. Can someone come out today?",
       next: "She checks if anyone at home is struggling with the heat, grabs your ZIP code, and asks when your crew should call back.",
     },
     roofing: {
       business: "Pinellas Ridge Roofing",
       urgency: "Urgent",
       badgeClass: "badge-p1",
-      script: "Pinellas Ridge Roofing. A storm tore off shingles and water is coming through the hallway ceiling.",
+      stepOne: "Pinellas Ridge Roofing",
+      script: "A storm tore off shingles and water is coming through the hallway ceiling.",
       next: "She asks if it is still leaking right now, confirms you are the homeowner, and takes your ZIP code.",
     },
     custom: {
       business: "Try your own shop",
       urgency: "Custom",
       badgeClass: "badge-custom",
-      script: "Say your business name or website, then describe a call you get every week.",
+      stepOne: "Your business name or website",
+      script: "Describe a call you get every week.",
       next: "Sarah checks your website, greets you as your own company, and handles whatever job you throw at her.",
     },
   };
@@ -105,6 +110,7 @@
   const demoCard = $("#demo-card");
   const demoBusiness = $("#demo-business");
   const demoUrgency = $("#demo-urgency");
+  const demoStepOne = $("#demo-step-one");
   const demoScript = $("#demo-script");
   const demoNext = $("#demo-next");
   const copyScript = $("#copy-script");
@@ -121,6 +127,7 @@
     if (demoBusiness) demoBusiness.textContent = data.business;
     if (demoUrgency) demoUrgency.className = "badge " + data.badgeClass;
     if (demoUrgency) demoUrgency.textContent = data.urgency;
+    if (demoStepOne) demoStepOne.textContent = data.stepOne;
     if (demoScript) demoScript.textContent = data.script;
     if (demoNext) demoNext.textContent = data.next;
     if (copyScript) copyScript.hidden = key === "custom";
@@ -252,9 +259,13 @@
       if (done) callStatus.textContent = "Sample call finished. Press Restart to run it again.";
       else callStatus.textContent = "Read the conversation and see what Sarah writes down.";
     }
+    const hidingFocused = done && (document.activeElement === nextBtn || document.activeElement === showAllBtn);
     if (nextBtn) nextBtn.hidden = done;
     if (showAllBtn) showAllBtn.hidden = done;
-    if (resetBtn) resetBtn.className = done ? "btn btn-primary btn-small" : "btn btn-ghost btn-small";
+    if (resetBtn) {
+      resetBtn.className = done ? "btn btn-primary btn-small" : "btn btn-ghost btn-small";
+      if (hidingFocused) resetBtn.focus();
+    }
   };
 
   const scrollTranscriptToEnd = () => {
