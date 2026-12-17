@@ -1,34 +1,28 @@
 import { Router, type RequestHandler } from "express";
 import { createHash, timingSafeEqual } from "node:crypto";
 import twilio from "twilio";
-import { ConvexHttpClient } from "convex/browser";
-import { makeFunctionReference } from "convex/server";
 import { validateTwilioSignature } from "../twilio-signature.js";
 import { conversationRelayTwiml, relayUrl } from "../relay.js";
 import { SlidingWindowLimiter } from "../rate-limit.js";
+import { DEFAULT_ARCHETYPE, knownArchetype, outboundGreeting } from "../prompts.js";
+import { convexConfigured, convexMutation, findBusiness, isCallNotFound, normalizeSlug, tryConvexMutation } from "../convex.js";
 
 const router = Router();
 const phonePattern = /^\+[1-9]\d{7,14}$/;
-const ref = (name: string) => makeFunctionReference<"mutation", any, any>(name);
-const queryRef = (name: string) => makeFunctionReference<"query", any, any>(name);
 function required(key: string) { const value = process.env[key]; if (!value) throw new Error(`Missing ${key}`); return value; }
-function convexClient() { const url = process.env.CONVEX_URL || process.env.NEXT_PUBLIC_CONVEX_URL; return url ? new ConvexHttpClient(url) : undefined; }
 
-async function startCall(input: { to: string; businessSlug?: string; archetype?: string; callerName?: string; source: string; initialIssue?: string }) {
+// Places the call. Convex problems never stop it: they only cost the lead record or the custom greeting.
+async function startCall(input: { to: string; businessSlug?: string; archetype?: unknown; callerName?: string; source: string; initialIssue?: string }) {
   const base = required("PUBLIC_BASE_URL").replace(/\/$/, "");
-  const convex = convexClient();
-  let businessId: string | undefined;
-  if (convex && input.businessSlug) {
-    const business = await convex.query(queryRef("businesses:getBySlug"), { slug: input.businessSlug });
-    businessId = business?._id;
-  }
-  let leadId: string | undefined;
-  if (convex) leadId = await convex.mutation(ref("calls:createLead"), { phone: input.to, name: input.callerName, businessId, source: input.source, initialIssue: input.initialIssue });
+  const business = await findBusiness(input.businessSlug);
+  const archetype = knownArchetype(input.archetype) ?? DEFAULT_ARCHETYPE; // used only when no business is found
+  if (input.archetype && !knownArchetype(input.archetype)) console.warn(`Unknown archetype requested; using ${DEFAULT_ARCHETYPE}`);
+  const leadId: string | undefined = await tryConvexMutation("calls:createLead", { phone: input.to, name: input.callerName, businessId: business?._id, source: input.source, initialIssue: input.initialIssue });
   const client = twilio(required("TWILIO_ACCOUNT_SID"), required("TWILIO_AUTH_TOKEN"));
-  const relay = relayUrl({ businessSlug: input.businessSlug, archetype: input.archetype, leadId });
-  const twiml = conversationRelayTwiml({ url: relay.toString(), welcomeGreeting: input.callerName ? `Hi ${input.callerName}, thanks for reaching out. How can I help?` : "Hi, thanks for reaching out. How can I help?" });
+  const params = { businessSlug: business?.slug, archetype, leadId };
+  const twiml = conversationRelayTwiml({ url: relayUrl(params).toString(), welcomeGreeting: outboundGreeting({ business, callerName: input.callerName }), parameters: params });
   const call = await client.calls.create({ to: input.to, from: required("TWILIO_PHONE_NUMBER"), twiml, statusCallback: `${base}/api/call-status`, statusCallbackMethod: "POST", statusCallbackEvent: ["completed"] });
-  if (convex && leadId) await convex.mutation(ref("calls:logCallStart"), { callSid: call.sid, leadId, businessId, caller: input.to });
+  await tryConvexMutation("calls:logCallStart", { callSid: call.sid, leadId, businessId: business?._id, caller: input.to });
   return { callSid: call.sid, leadId };
 }
 
@@ -96,7 +90,9 @@ export const triggerConfigSummary = () =>
   `trigger-call and SMS call-back: allowed prefixes [${allowedPrefixes.join(", ") || "none"}], limits ${triggerPerMinuteLimit}/min and ${TRIGGER_PER_DAY}/day each`;
 
 router.post("/trigger-call", requireTriggerSecret, triggerRateLimit, async (req, res) => {
-  const { to, businessSlug, archetype, callerName, source, initialIssue } = req.body ?? {};
+  const { to, archetype, source } = req.body ?? {};
+  const businessSlug = normalizeSlug(req.body?.businessSlug);
+  const text = (value: unknown, max: number) => typeof value === "string" ? value.slice(0, max) : undefined;
   if (typeof to !== "string" || !phonePattern.test(to)) return res.status(400).json({ error: "to must be an E.164 phone number" });
   if (!isAllowedDestination(to)) {
     console.warn(`Refused /api/trigger-call to ${to.slice(0, 4)}… (outside STLV_TRIGGER_ALLOWED_PREFIXES); no call placed`);
@@ -104,7 +100,7 @@ router.post("/trigger-call", requireTriggerSecret, triggerRateLimit, async (req,
   }
   if (source !== "demo_form" && source !== "sms") return res.status(400).json({ error: "source must be demo_form or sms" });
   if (!businessSlug && !archetype) return res.status(400).json({ error: "businessSlug or archetype is required" });
-  try { res.status(202).json(await startCall({ to, businessSlug, archetype, callerName, source, initialIssue })); }
+  try { res.status(202).json(await startCall({ to, businessSlug, archetype, callerName: text(req.body.callerName, 100), source, initialIssue: text(req.body.initialIssue, 1000) })); }
   catch (error) { console.error("Trigger call failed", error); res.status(500).json({ error: "Unable to start call" }); }
 });
 
@@ -115,6 +111,11 @@ router.post("/trigger-call", requireTriggerSecret, triggerRateLimit, async (req,
 // which escapes the text; no REST message send and no call.
 const demoKeyword = (process.env.DEMO_KEYWORD || "DEMO").trim().toUpperCase();
 const firstWord = (text: string) => text.trim().toUpperCase().match(/^[A-Z0-9]+/)?.[0] ?? "";
+// "DEMO clog-kings" asks for that business's demo. A second word that matches no profile ("DEMO
+// please") still gets the standard call-back.
+export function parseDemoSlug(body: string): string | undefined {
+  return normalizeSlug(body.trim().split(/\s+/)[1]?.replace(/[.,!?]+$/, ""));
+}
 const SMS_NOT_ALLOWED_REPLY = "Thanks! This demo is only available for Tampa Bay numbers right now.";
 const SMS_BUSY_REPLY = "Sorry, the demo is busy right now. Please try again shortly.";
 const twimlMessage = (text: string) => { const reply = new twilio.twiml.MessagingResponse(); reply.message(text); return reply.toString(); };
@@ -136,7 +137,7 @@ router.post("/sms-inbound", validateTwilioSignature, async (req, res) => {
       console.warn("Rate-limited DEMO text call-back; replied, no call placed");
       return res.type("text/xml").send(twimlMessage(SMS_BUSY_REPLY));
     }
-    const result = await startCall({ to, source: "sms", initialIssue: body.slice(0, 1000), archetype: process.env.DEFAULT_ARCHETYPE || "residential_trades" });
+    const result = await startCall({ to, source: "sms", businessSlug: parseDemoSlug(body), initialIssue: body.slice(0, 1000), archetype: process.env.DEFAULT_ARCHETYPE });
     res.type("text/xml").send("<Response></Response>");
     console.info("Outbound call initiated", result.callSid);
   } catch (error) { console.error("Inbound SMS processing failed", error); res.status(500).send("Unable to initiate call"); }
@@ -144,12 +145,18 @@ router.post("/sms-inbound", validateTwilioSignature, async (req, res) => {
 
 router.post("/call-status", validateTwilioSignature, async (req, res) => {
   try {
-    const convex = convexClient();
-    if (convex && req.body?.CallSid) {
-      await convex.mutation(ref("calls:completeCall"), { callSid: String(req.body.CallSid), status: String(req.body.CallStatus || "completed"), durationSeconds: Number(req.body.CallDuration) || undefined, recordingUrl: req.body.RecordingUrl ? String(req.body.RecordingUrl) : undefined });
+    if (convexConfigured() && req.body?.CallSid) {
+      await convexMutation("calls:completeCall", { callSid: String(req.body.CallSid), status: String(req.body.CallStatus || "completed"), durationSeconds: Number(req.body.CallDuration) || undefined, recordingUrl: req.body.RecordingUrl ? String(req.body.RecordingUrl) : undefined });
     }
     res.sendStatus(204);
-  } catch (error) { console.error("Call status callback failed", error); res.sendStatus(500); }
+  } catch (error) {
+    if (isCallNotFound(error)) {
+      console.warn(`Call status for an unlogged call (…${String(req.body.CallSid).slice(-6)}); nothing to update`);
+      return res.sendStatus(204);
+    }
+    console.error("Call status callback failed", error);
+    res.sendStatus(500);
+  }
 });
 
 export default router;

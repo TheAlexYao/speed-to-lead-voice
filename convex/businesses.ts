@@ -6,6 +6,7 @@ export const upsert = mutation({
     slug: v.string(), name: v.string(), phone: v.optional(v.string()),
     emergencyTiers: v.optional(v.string()), serviceArea: v.optional(v.string()),
     customPrompt: v.optional(v.string()), ownerNotificationPhone: v.optional(v.string()),
+    greeting: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const existing = await ctx.db.query("businesses").withIndex("by_slug", q => q.eq("slug", args.slug)).unique();

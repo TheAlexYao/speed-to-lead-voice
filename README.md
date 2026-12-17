@@ -41,10 +41,11 @@ Expose local port 3000 with a tunnel. Configure the Twilio number's incoming-mes
 | `TWILIO_AUTH_TOKEN` | Twilio auth token; protect as a secret |
 | `TWILIO_PHONE_NUMBER` | E.164 Twilio caller ID |
 | `CEREBRAS_API_KEY` | Cerebras API key |
-| `CEREBRAS_MODEL` | Cerebras model (default `llama-3.3-70b`) |
+| `CEREBRAS_MODEL` | Cerebras model (default `gpt-oss-120b`) |
 | `ELEVENLABS_VOICE_ID` | Optional ElevenLabs voice for ConversationRelay, e.g. `UgBBYS2sOqTuMpoF3BR0` or the full `VOICE_ID-MODEL-SPEED_STABILITY_SIMILARITY` form |
 | `CONVEX_URL` | Convex deployment URL |
-| `DEFAULT_ARCHETYPE` | Archetype passed to the relay for SMS-started calls (default `residential_trades`) |
+| `DEMO_BUSINESS_SLUG` | Optional. Pins inbound calls to one Convex business profile. Unset, or no such profile: the walk-up demo |
+| `DEFAULT_ARCHETYPE` | Archetype for SMS-started calls without a business: `residential_trades` (default), `disaster_restoration`, `roofing` or `medspa` |
 | `SERPER_API_KEY` / `SERPAPI_KEY` | Optional; only `npm run scrape-ads` uses them |
 | `DEMO_KEYWORD` | Keyword that starts a call-back from an inbound text (default `DEMO`) |
 | `STLV_TRIGGER_SECRET` | Shared secret for `POST /api/trigger-call`, sent as the `X-Trigger-Secret` header. If unset, the route refuses every request |
@@ -72,6 +73,26 @@ Set secrets in your deployment environment; never commit `.env`.
 | `SERPAPI_KEY` (optional, `npm run scrape-ads`) | `STLV_SERPAPI_KEY` |
 
 The access token comes from `BWS_ACCESS_TOKEN`, then `~/.config/bws/access-token`, then the macOS Keychain item `bws-access-token`. Set `BWS_PROJECT_ID` to read from one project only. The wrapper prints variable names, never values. Secret JSON reaches `jq` through a pipe, and `BWS_ACCESS_TOKEN` is removed from the environment before the wrapped command starts.
+
+## Demo modes
+
+Prompts, greetings and the spoken-text clean-up live in `src/prompts.ts`. The model gets the last 12 exchanges of the call (`src/conversation.ts`); the first two exchanges are always kept, so a long call does not lose the business name.
+
+| How the call starts | What the caller hears |
+| --- | --- |
+| Calls the number, `DEMO_BUSINESS_SLUG` unset | Walk-up demo: Sarah asks for a business name and trade, then answers as that company |
+| Calls the number, `DEMO_BUSINESS_SLUG=clog-kings` | Sarah answers as that business |
+| Texts `DEMO clog-kings` | Call-back as that business. An unknown slug gets the standard call-back |
+| Texts `DEMO`, or `/api/trigger-call` with only `archetype` | Call-back using that archetype |
+| `/api/trigger-call` with `businessSlug` | Call-back as that business (`businessSlug` wins over `archetype`) |
+
+Business profiles come from the Convex `businesses` table. Their text is sanitized and passed to the model as data, below fixed safety rules that take priority. If a profile cannot be loaded, the call continues without it.
+
+`npm run seed:demo` creates or updates the St. Pete demo profiles: `suncoast-demo`, `clog-kings`, `flow-pros`, `mitchell-roofing`, `phillips-ac`, `tidal-restoration` and `suncoast-electric`. It writes to the deployment in `CONVEX_URL`; add `-- --dry-run` to list the profiles without writing.
+
+Every caller turn is one Cerebras request. The free tier allows 5 requests a minute for `gpt-oss-120b`, which a normal conversation exceeds; the caller then hears "Sorry, I had trouble with that" and the log shows `status=429`. Use a paid tier for real demos.
+
+Caller and assistant lines are stored in the call's Convex `transcript`. For inbound calls, point the Twilio number's call status callback at `POST /api/call-status`, otherwise those calls stay `initiated`.
 
 ## Demo keyword and QR code
 
@@ -131,4 +152,6 @@ Use TLS, keep Twilio signature validation on, apply rate limits and idempotency,
 - `npm run dev` — development server
 - `npm run build` — TypeScript build
 - `npm start` — run compiled server
+- `npm test` — unit tests, plus an end-to-end run of the server with Convex, Cerebras and Twilio stubbed
+- `npm run seed:demo` — create or update the demo business profiles in Convex
 - `npm run demo-qr` — write the demo QR code PNG

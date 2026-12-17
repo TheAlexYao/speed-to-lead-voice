@@ -16,13 +16,13 @@ The TwiML endpoint connects a call to `wss://<PUBLIC_BASE_URL host>/ws/conversat
 
 ### LLM and voice generation
 
-The current `src/server.ts` uses an HTTP request to the Cerebras chat-completions API and extracts a complete response. The intended target is Cerebras Cloud SDK with LLaMA 3.1 70B and ultra-low-latency streaming, but the checked-in implementation currently sets `stream: false`, defaults the model to `llama-3.3-70b`, and does not use the Cerebras SDK. To meet a sub-100ms streaming target, use the supported SDK/API streaming mode, forward incremental text safely to ConversationRelay, and measure first-token and end-to-end latency. Provider/network conditions mean no universal sub-100ms guarantee should be made.
+The current `src/server.ts` uses an HTTP request to the Cerebras chat-completions API and extracts a complete response. It sets `stream: false`, defaults the model to `gpt-oss-120b` with low reasoning effort, logs the latency of every turn, and does not use the Cerebras SDK. Prompts and greetings are in `src/prompts.ts`; per-call history is in `src/conversation.ts`. To meet a sub-100ms streaming target, use the supported SDK/API streaming mode, forward incremental text safely to ConversationRelay, and measure first-token and end-to-end latency. Provider/network conditions mean no universal sub-100ms guarantee should be made.
 
 Caller-facing speech comes from ConversationRelay with `ttsProvider="ElevenLabs"` and the voice from `ELEVENLABS_VOICE_ID` (Twilio's default ElevenLabs voice when unset), built in `src/relay.ts`. Twilio runs the ElevenLabs TTS; the app makes no direct ElevenLabs API call and needs no ElevenLabs key. Measure voice latency on real calls rather than promising sub-100ms universally.
 
 ### Convex data layer
 
-`convex/schema.ts` defines `businesses` (with `by_name`) and `calls` (with `by_caller`). The current SMS handler only logs that a Convex mutation should be configured; it does not persist call data. There are no checked-in mutations or queries yet. The intended backend is Convex reactive storage for business settings, call lifecycle, and lead status/qualification; implement these capabilities explicitly before claiming they exist.
+`convex/schema.ts` defines `businesses` (with `by_name`) and `calls` (with `by_caller`). `convex/businesses.ts` and `convex/calls.ts` hold the functions; the server calls them through `src/convex.ts` to load business profiles, log leads and calls, append transcripts and complete calls. Convex failures are logged and never end a call. Lead qualification and urgency ratings are not written yet.
 
 ## 2. Environment variables and secret contracts
 
@@ -37,11 +37,14 @@ Intended application configuration:
 - `NEXT_PUBLIC_CONVEX_URL`: public Convex deployment URL for a browser client if a frontend is introduced. It is public configuration, not a secret.
 - `RELAY_WS_URL`: optional externally reachable secure WebSocket URL for ConversationRelay. When unset it is derived from `PUBLIC_BASE_URL` (https -> wss) with path `/ws/conversation-relay` (`relayUrl` in `src/relay.ts`).
 
-Current code also reads `PORT` (default `3000`), `PUBLIC_BASE_URL` (constructs Twilio webhook/call URLs), `CEREBRAS_MODEL` (default `llama-3.3-70b`), and `CONVEX_URL` (currently only checked/logged, not used to persist data). Reconcile these legacy variables with the intended contracts when changing configuration; avoid silently maintaining conflicting URL or deployment sources. Keep `.env` out of Git, use `.env.example` only for non-secret placeholders, and set production secrets in the host and Convex environment configuration as appropriate.
+Current code also reads `PORT` (default `3000`), `PUBLIC_BASE_URL` (constructs Twilio webhook/call URLs), `CEREBRAS_MODEL` (default `gpt-oss-120b`), `DEMO_BUSINESS_SLUG` (optional business profile for inbound calls), and `CONVEX_URL` (the deployment used for profiles and call records). Reconcile these legacy variables with the intended contracts when changing configuration; avoid silently maintaining conflicting URL or deployment sources. Keep `.env` out of Git, use `.env.example` only for non-secret placeholders, and set production secrets in the host and Convex environment configuration as appropriate.
 
 ## 3. Repository map and conventions
 
 - `src/server.ts`: Express HTTP endpoints, Twilio call initiation, TwiML, WebSocket setup, provider integrations.
+- `src/prompts.ts`: greetings, system prompts, profile sanitizing and spoken-text clean-up.
+- `src/conversation.ts`, `src/convex.ts`: per-call history and relay events; Convex access.
+- `test/`: `npm test` (Node's built-in runner).
 - `convex/schema.ts`: Convex tables and indexes.
 - `README.md`: setup, environment, deployment overview.
 - `.env.example`: placeholder configuration only.

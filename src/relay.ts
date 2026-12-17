@@ -3,15 +3,18 @@ import twilio from "twilio";
 // Builds the <Connect><ConversationRelay> TwiML used for every call. ConversationRelay speaks the
 // text our WebSocket handler sends back, using ElevenLabs through Twilio (no ElevenLabs API key
 // needed). ELEVENLABS_VOICE_ID is optional; without it Twilio uses its default ElevenLabs voice.
-export function conversationRelayTwiml(opts: { url: string; welcomeGreeting: string }): string {
+// `parameters` arrive in the WebSocket setup event as customParameters. They repeat the URL's query
+// params, because Twilio documents <Parameter> but not query strings on the ConversationRelay url.
+export function conversationRelayTwiml(opts: { url: string; welcomeGreeting: string; parameters?: Record<string, string | undefined> }): string {
   const voice = process.env.ELEVENLABS_VOICE_ID;
   const twiml = new twilio.twiml.VoiceResponse();
-  twiml.connect().conversationRelay({
+  const relay = twiml.connect().conversationRelay({
     url: opts.url,
     welcomeGreeting: opts.welcomeGreeting,
     ttsProvider: "ElevenLabs",
     ...(voice ? { voice } : {}),
   });
+  for (const [name, value] of Object.entries(opts.parameters ?? {})) if (value) relay.parameter({ name, value });
   return twiml.toString();
 }
 
@@ -19,7 +22,7 @@ export const RELAY_PATH = "/ws/conversation-relay";
 
 // The ConversationRelay WebSocket URL Twilio connects to. RELAY_WS_URL wins when set; otherwise it
 // is derived from PUBLIC_BASE_URL (https -> wss, http -> ws for local runs). The path is always
-// RELAY_PATH. Optional query params (businessSlug, archetype, leadId) ride along in the URL.
+// RELAY_PATH. Optional query params (businessSlug, archetype, leadId, callSid) ride along in the URL.
 export function relayUrl(params: Record<string, string | undefined> = {}): URL {
   let url: URL;
   if (process.env.RELAY_WS_URL) {

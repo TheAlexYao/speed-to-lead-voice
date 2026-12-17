@@ -1,0 +1,154 @@
+// Runs the real server in a child process with every outside service stubbed (stub-providers.mjs).
+import assert from "node:assert/strict";
+import { spawn, type ChildProcess } from "node:child_process";
+import { once } from "node:events";
+import { createServer, type AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { test, type TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
+import { WebSocket } from "ws";
+import { WALK_UP_GREETING } from "../src/prompts.js";
+
+type Sent = { kind: string; path?: string; args?: any; body?: any; data?: any };
+const file = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+
+async function freePort(): Promise<number> {
+  const probe = createServer().listen(0, "127.0.0.1");
+  await once(probe, "listening");
+  const { port } = probe.address() as AddressInfo;
+  probe.close();
+  return port;
+}
+
+async function until<T>(get: () => T | undefined | false, what: string): Promise<T> {
+  for (let i = 0; i < 400; i++) { const value = get(); if (value) return value; await new Promise(resolve => setTimeout(resolve, 20)); }
+  throw new Error(`Timed out waiting for ${what}`);
+}
+
+async function startServer(t: TestContext, env: Record<string, string> = {}) {
+  const port = await freePort();
+  // cwd is a directory without a .env, so no real credentials can be loaded.
+  const child: ChildProcess = spawn(process.execPath, ["--import", import.meta.resolve("tsx"), "--import", new URL("./stub-providers.mjs", import.meta.url).href, file("../src/server.ts")], {
+    cwd: tmpdir(),
+    env: { PATH: process.env.PATH, PORT: String(port), PUBLIC_BASE_URL: `http://127.0.0.1:${port}`, TWILIO_ACCOUNT_SID: "ACtest", TWILIO_AUTH_TOKEN: "test", TWILIO_PHONE_NUMBER: "+17275550199", TWILIO_VALIDATE_SIGNATURE: "false", CEREBRAS_API_KEY: "test", CONVEX_URL: "https://stub.convex.cloud", STLV_TRIGGER_SECRET: "s", ...env },
+    stdio: ["ignore", "pipe", "pipe", "ipc"],
+  });
+  t.after(() => { child.kill(); });
+  let log = "";
+  child.stdout!.on("data", chunk => { log += chunk; });
+  child.stderr!.on("data", chunk => { log += chunk; });
+  const sent: Sent[] = [];
+  child.on("message", message => sent.push(message as Sent));
+  await until(() => { if (child.exitCode !== null) throw new Error(log); return log.includes("Listening"); }, "server start");
+  return {
+    sent,
+    log: () => log,
+    convex: (path: string) => sent.filter(s => s.path === path),
+    post: (path: string, form: Record<string, string>, headers: Record<string, string> = {}) =>
+      fetch(`http://127.0.0.1:${port}${path}`, { method: "POST", body: new URLSearchParams(form), headers }),
+  };
+}
+
+// Plays Twilio's side of a call: opens the relay URL from the TwiML, sends setup, then speaks.
+async function dial(t: TestContext, twiml: string, callSid: string, viaParameters = false) {
+  const attribute = (name: string) => twiml.match(new RegExp(`${name}="([^"]*)"`))![1].replaceAll("&amp;", "&").replaceAll("&apos;", "'");
+  const url = new URL(attribute(" url"));
+  if (viaParameters) url.search = "";
+  const ws = new WebSocket(url);
+  t.after(() => ws.close());
+  await once(ws, "open");
+  const heard: string[] = [];
+  ws.on("message", raw => { const event = JSON.parse(raw.toString()); assert.equal(event.last, true); heard.push(event.token); });
+  const customParameters = Object.fromEntries([...twiml.matchAll(/<Parameter name="([^"]*)" value="([^"]*)"/g)].map(m => [m[1], m[2]]));
+  ws.send(JSON.stringify({ type: "setup", callSid, customParameters }));
+  return {
+    url, heard, greeting: attribute("welcomeGreeting"),
+    say: async (...lines: string[]) => {
+      const before = heard.length;
+      for (const line of lines) ws.send(JSON.stringify({ type: "prompt", voicePrompt: line, last: true }));
+      await until(() => heard.length === before + lines.length, "replies");
+    },
+  };
+}
+
+test("inbound walk-up call: greeting, memory, ordered transcript, recovery from a model failure", async t => {
+  const server = await startServer(t);
+  const res = await server.post("/twiml/conversation-relay", { CallSid: "CAinbound", From: "+17275550100" });
+  assert.equal(res.status, 200);
+  const call = await dial(t, await res.text(), "CAinbound");
+  assert.equal(call.greeting, WALK_UP_GREETING);
+  assert.equal(call.url.searchParams.get("callSid"), "CAinbound");
+  await call.say("Bob's Plumbing", "break the model", "my pipe burst");
+  assert.deepEqual(call.heard, ["Okay, you said: Bob's Plumbing", "Sorry, I had trouble with that. Could you say that again?", "Okay, you said: my pipe burst"]);
+
+  const last = server.sent.filter(s => s.kind === "llm").at(-1)!.body;
+  assert.equal(last.model, "gpt-oss-120b");
+  assert.deepEqual(last.messages.map((m: any) => m.role), ["system", "user", "assistant", "user", "assistant", "user"]);
+  assert.match(last.messages[0].content, /voice of the Speed to Lead AI demo/);
+
+  await until(() => server.convex("calls:appendTranscript").length === 6, "transcript");
+  assert.deepEqual(server.convex("calls:logCallStart").map(s => s.args), [{ callSid: "CAinbound", caller: "+17275550100" }]);
+  assert.deepEqual(server.convex("calls:appendTranscript").slice(0, 2).map(s => s.args), [
+    { callSid: "CAinbound", text: "Caller: Bob's Plumbing" }, { callSid: "CAinbound", text: "Sarah: Okay, you said: Bob's Plumbing" },
+  ]);
+  assert.match(server.log(), /turn=3 model=gpt-oss-120b status=200 latency_ms=\d+/);
+  assert.doesNotMatch(server.log(), /7275550100|pipe burst/);
+});
+
+test("inbound call pinned to a business; withheld caller ID is left out", async t => {
+  const server = await startServer(t, { DEMO_BUSINESS_SLUG: "clog-kings", CEREBRAS_MODEL: "other-model" });
+  const call = await dial(t, await (await server.post("/twiml/conversation-relay", { CallSid: "CApinned", From: "anonymous" })).text(), "CApinned");
+  assert.match(call.greeting, /^Thanks for calling Clog Kings Plumbing/);
+  assert.equal(call.url.searchParams.get("businessSlug"), "clog-kings");
+  await call.say("hi");
+  const { body } = server.sent.find(s => s.kind === "llm")!;
+  assert.equal(body.model, "other-model");
+  assert.equal(body.reasoning_effort, undefined);
+  assert.match(body.messages[0].content, /"business_name": "Clog Kings Plumbing"/);
+  assert.deepEqual(server.convex("calls:logCallStart")[0].args, { callSid: "CApinned", businessId: "biz1" });
+});
+
+test("DEMO <slug> text, plain DEMO text and trigger-call start the right demo", async t => {
+  const server = await startServer(t);
+  const twimlFor = async (n: number) => (await until(() => server.sent.filter(s => s.kind === "twilio")[n], "Twilio call")).data.Twiml as string;
+
+  assert.equal((await server.post("/api/sms-inbound", { From: "+17275550100", Body: "Demo Clog-Kings" })).status, 200);
+  // Only the setup event identifies this call and, with the query string removed, its business.
+  const call = await dial(t, await twimlFor(0), "CAoutbound", true);
+  assert.equal(call.greeting, "Hi, thanks for reaching out to Clog Kings Plumbing. This is Sarah on our AI demo, how can I help?");
+  await call.say("my drain is backed up");
+  assert.match(server.sent.find(s => s.kind === "llm")!.body.messages[0].content, /Clog Kings Plumbing/);
+  await until(() => server.convex("calls:appendTranscript").length === 2, "transcript");
+  assert.equal(server.convex("calls:appendTranscript")[0].args.callSid, "CAoutbound");
+  assert.equal(server.convex("calls:logCallStart")[0].args.businessId, "biz1");
+
+  assert.equal((await server.post("/api/sms-inbound", { From: "+17275550100", Body: "demo please" })).status, 200);
+  assert.match(await twimlFor(1), /archetype=residential_trades/);
+  assert.doesNotMatch(await twimlFor(1), /businessSlug/);
+
+  const res = await server.post("/api/trigger-call", { to: "+17275550100", source: "demo_form", archetype: "roofing", callerName: "Sam" }, { "X-Trigger-Secret": "s" });
+  assert.equal(res.status, 202);
+  assert.deepEqual(await res.json(), { callSid: "CAoutbound", leadId: "lead1" });
+  const roofing = await dial(t, await twimlFor(2), "CAoutbound");
+  assert.match(roofing.greeting, /^Hi Sam, thanks for reaching out\./);
+  await roofing.say("hi");
+  assert.match(server.sent.filter(s => s.kind === "llm").at(-1)!.body.messages[0].content, /roofing and storm damage company/);
+});
+
+test("call-status: 204 for an unknown call, 500 for a real failure", async t => {
+  const server = await startServer(t);
+  const status = async (CallSid: string) => (await server.post("/api/call-status", { CallSid, CallStatus: "completed" })).status;
+  assert.equal(await status("CAknown"), 204);
+  assert.equal(await status("CAmissing"), 204);
+  assert.equal(await status("CAbroken"), 500);
+});
+
+test("calls still work when Convex is down", async t => {
+  const server = await startServer(t, { STUB_CONVEX: "down", DEMO_BUSINESS_SLUG: "clog-kings" });
+  const call = await dial(t, await (await server.post("/twiml/conversation-relay", { CallSid: "CAdown", From: "+17275550100" })).text(), "CAdown");
+  assert.equal(call.greeting, WALK_UP_GREETING);
+  await call.say("hello");
+  assert.equal(call.heard[0], "Okay, you said: hello");
+  assert.equal((await server.post("/api/sms-inbound", { From: "+17275550100", Body: "DEMO clog-kings" })).status, 200);
+  assert.ok(server.sent.some(s => s.kind === "twilio"));
+});
