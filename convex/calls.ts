@@ -18,7 +18,7 @@ const leadStatus = (callStatus: string) => callStatus === "completed" ? "contact
 export const createLead = mutation({
   args: { phone: v.string(), name: v.optional(v.string()), businessId: v.optional(v.id("businesses")), source: v.string(), initialIssue: v.optional(v.string()), ...proof },
   handler: async (ctx, args) => {
-    if (!await authorized("createLead", args)) throw new Error("Unauthorized");
+    if (!await authorized("calls:createLead", args)) throw new Error("Unauthorized");
     return ctx.db.insert("leads", { ...withoutProof(args), status: "new", createdAt: Date.now() });
   },
 });
@@ -26,7 +26,7 @@ export const createLead = mutation({
 export const logCallStart = mutation({
   args: { callSid: v.string(), leadId: v.optional(v.id("leads")), businessId: v.optional(v.id("businesses")), caller: v.optional(v.string()), ...proof },
   handler: async (ctx, args) => {
-    if (!await authorized(args.callSid, args)) throw new Error("Unauthorized");
+    if (!await authorized(`calls:logCallStart:${args.callSid}`, args)) throw new Error("Unauthorized");
     const { callSid, leadId, businessId, caller } = withoutProof(args);
     const call = await findOrCreateCall(ctx, callSid);
     // Only fills gaps; the status is left alone because the call may already have ended.
@@ -40,7 +40,7 @@ export const logCallStart = mutation({
 export const appendTranscript = mutation({
   args: { callSid: v.string(), text: v.string(), ...proof },
   handler: async (ctx, args) => {
-    if (!await authorized(args.callSid, args)) throw new Error("Unauthorized");
+    if (!await authorized(`calls:appendTranscript:${args.callSid}`, args)) throw new Error("Unauthorized");
     const { callSid, text } = withoutProof(args);
     const call = await findOrCreateCall(ctx, callSid);
     const transcript = [call.transcript, text].filter(Boolean).join("\n").slice(-30000);
@@ -57,7 +57,7 @@ export const completeCall = mutation({
     transcript: v.optional(v.string()), dispatchedAt: v.optional(v.number()), ...callDetails, ...proof,
   },
   handler: async (ctx, args) => {
-    if (!await authorized(args.callSid, args)) throw new Error("Unauthorized");
+    if (!await authorized(`calls:completeCall:${args.callSid}`, args)) throw new Error("Unauthorized");
     const data = withoutProof(args);
     const call = await findOrCreateCall(ctx, data.callSid);
     const status = terminal.includes(call.status) ? call.status : data.status;
@@ -75,7 +75,7 @@ export const completeCall = mutation({
 export const claimSummary = mutation({
   args: { callSid: v.string(), ...proof },
   handler: async (ctx, args) => {
-    if (!await authorized(args.callSid, args)) return false;
+    if (!await authorized(`calls:claimSummary:${args.callSid}`, args)) return false;
     const call = await findOrCreateCall(ctx, args.callSid);
     if (call.summary || (call.summaryClaimedAt ?? 0) > Date.now() - 30_000) return null;
     if (!call.transcript) return false;
@@ -87,7 +87,7 @@ export const claimSummary = mutation({
 export const listRecent = query({
   args: proof,
   handler: async (ctx, args) => {
-    if (!await authorized("recent", args)) return [];
+    if (!await authorized("calls:listRecent", args)) return [];
     const rows = await ctx.db.query("calls").order("desc").take(100);
     return rows.filter(r => r.callSid).map(r => ({
       callSid: r.callSid, status: r.status, durationSeconds: r.durationSeconds, businessName: r.businessName,

@@ -8,7 +8,7 @@ import { RecentIds } from "../recent-ids.js";
 import { DEFAULT_ARCHETYPE, knownArchetype, outboundGreeting } from "../prompts.js";
 import { convexConfigured, convexMutation, findBusiness, isCallNotFound, normalizeSlug, tryConvexMutation } from "../convex.js";
 
-import { callMetadata, maskCaller, metrics, recentCalls, recordError, track } from "../metrics.js";
+import { callMetadata, maskCaller, metrics, recentCalls, recentCallsWithStatus, recordError, track } from "../metrics.js";
 import { finishSummary } from "../summary.js";
 import { validCallSid } from "../conversation.js";
 import { publicSiteOrigin } from "../site-url.js";
@@ -69,19 +69,47 @@ router.options("/public-stats", (_req, res) => {
   res.set("Access-Control-Allow-Headers", "Content-Type");
   res.status(204).end();
 });
+type PublicStats = {
+  status: "ok";
+  totalCalls: number;
+  completedCalls: number;
+  turnCount: number;
+  avgLatencyMs: number;
+  p95LatencyMs: number;
+  fallbackRatePct: number;
+};
+const PUBLIC_STATS_TTL_MS = 30_000;
+let cachedPublicStats: { value: PublicStats; at: number } | undefined;
+let publicStatsInFlight: Promise<PublicStats | null> | undefined;
+
+async function loadPublicStats(): Promise<PublicStats | null> {
+  if (cachedPublicStats && Date.now() - cachedPublicStats.at < PUBLIC_STATS_TTL_MS) return cachedPublicStats.value;
+  publicStatsInFlight ??= recentCallsWithStatus()
+    .then(({ rows, ok }) => {
+      if (!ok) return cachedPublicStats?.value ?? null;
+      const totals = metrics(rows);
+      const fallbackRatePct = totals.turnCount ? Math.round((totals.fallbackCount / totals.turnCount) * 1000) / 10 : 0;
+      const value: PublicStats = {
+        status: "ok",
+        totalCalls: totals.totalCalls,
+        completedCalls: totals.completedCalls,
+        turnCount: totals.turnCount,
+        avgLatencyMs: totals.avgLatencyMs,
+        p95LatencyMs: totals.p95LatencyMs,
+        fallbackRatePct,
+      };
+      cachedPublicStats = { value, at: Date.now() };
+      return value;
+    })
+    .finally(() => { publicStatsInFlight = undefined; });
+  return publicStatsInFlight;
+}
+
 router.get("/public-stats", async (_req, res) => {
   publicStatsHeaders(res);
-  const totals = metrics(await recentCalls());
-  const fallbackRatePct = totals.turnCount ? Math.round((totals.fallbackCount / totals.turnCount) * 1000) / 10 : 0;
-  res.json({
-    status: "ok",
-    totalCalls: totals.totalCalls,
-    completedCalls: totals.completedCalls,
-    turnCount: totals.turnCount,
-    avgLatencyMs: totals.avgLatencyMs,
-    p95LatencyMs: totals.p95LatencyMs,
-    fallbackRatePct,
-  });
+  const snapshot = await loadPublicStats();
+  if (!snapshot) return res.status(503).json({ status: "unavailable" });
+  res.json(snapshot);
 });
 
 // Rate limit: 3 calls per minute and 20 per rolling 24 hours, shared across all callers (there is

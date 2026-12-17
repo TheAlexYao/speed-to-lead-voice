@@ -8,7 +8,7 @@ import { signatureValidationEnabled, validTwilioUpgrade, validateTwilioSignature
 import { RELAY_PATH, conversationRelayTwiml, relayUrl } from "./relay.js";
 import { inboundGreeting, knownArchetype } from "./prompts.js";
 import { callSidFromEvent, markInterrupted, validCallSid, type ChatMessage, type RelayEvent } from "./conversation.js";
-import { findBusiness, findBusinessByPhone, normalizeSlug, seededBusinesses, tryConvexMutation } from "./convex.js";
+import { findBusiness, lookupBusinessByPhone, normalizeSlug, seededBusinesses, tryConvexMutation } from "./convex.js";
 import { PhoneSession } from "./session.js";
 import { maskCaller, recordError, track, turnStats } from "./metrics.js";
 import { finishSummary, registerCall } from "./summary.js";
@@ -39,14 +39,19 @@ const wss = new WebSocketServer({ noServer: true });
 app.get("/", (_req, res) => res.redirect(302, publicSiteUrl(process.env.PUBLIC_SITE_URL)));
 app.get("/dashboard", (_req, res) => res.sendFile(fileURLToPath(new URL("./dashboard.html", import.meta.url))));
 app.get("/health", (_req, res) => res.json({ ok: true }));
-// Inbound calls route by the dialed Twilio number (req.body.To), then DEMO_BUSINESS_SLUG, then the
-// walk-up demo. A number or slug that matches no profile falls through to the next rule.
+// Inbound calls route by the dialed Twilio number (req.body.To), then DEMO_BUSINESS_SLUG only after
+// a confirmed miss, then the walk-up demo. On a lookup error, stay neutral instead of attaching a
+// tenant's caller to the demo business.
 app.post("/twiml/conversation-relay", validateTwilioSignature, async (req, res) => {
   try {
     const callSid = validCallSid(req.body?.CallSid);
     const from = String(req.body?.From ?? "");
-    const business = (await findBusinessByPhone(typeof req.body?.To === "string" ? req.body.To : undefined))
-      ?? (await findBusiness(normalizeSlug(process.env.DEMO_BUSINESS_SLUG)));
+    const phoneLookup = await lookupBusinessByPhone(typeof req.body?.To === "string" ? req.body.To : undefined);
+    const business = phoneLookup.status === "hit"
+      ? phoneLookup.business
+      : phoneLookup.status === "miss"
+        ? await findBusiness(normalizeSlug(process.env.DEMO_BUSINESS_SLUG))
+        : undefined;
     if (!business) void seededBusinesses();
     if (callSid) track(callSid, { caller: maskCaller(from), businessName: business?.name });
     if (callSid) void tryConvexMutation("calls:logCallStart", { callSid, businessId: business?._id, caller: /^\+[1-9]\d{7,14}$/.test(from) ? from : undefined });

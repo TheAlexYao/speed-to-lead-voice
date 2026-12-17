@@ -168,7 +168,9 @@ The WebSocket handshake on `/ws/conversation-relay` is checked the same way: Twi
 
 ## Buildathon disclosure
 
-The initial scaffold and the v2 live demo commits (`ee5f1bd`, `7ab9e36`, `6f07df1`) were built Dec 16 to 17, 2026 during the build week before enabling Fireworks Nexus. The v3 slice (the static Cloudflare Pages site in `site/`, multi-tenant `To`-number routing, Convex HMAC hardening, optional Fireworks fallback, and `/api/public-stats`) was built using Claude Code routed through Fireworks Nexus Auto (`auto`).
+The initial repository scaffold (`e634d7a`) was created Dec 15, 2026, and the v2 live demo commits (`ee5f1bd`, `7ab9e36`, `6f07df1`) were built Dec 16 to 17, 2026 during the build week before enabling Fireworks Nexus. The v3 slice (the static Cloudflare Pages site in `site/`, multi-tenant `To`-number routing, Convex HMAC hardening, optional Fireworks fallback, and `/api/public-stats`) was built using Claude Code routed through Fireworks Nexus Auto (`auto`).
+
+> **Deploy order note (v2 to v3):** Because v3 adds required HMAC proofs to Convex write mutations, drain active calls / briefly stop the Express server, run `npx convex deploy --yes` (with matching `STLV_TRIGGER_SECRET` on both services), then restart the updated server so a mixed-version window cannot drop writes.
 
 ## Safety and production checklist
 

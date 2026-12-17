@@ -188,7 +188,10 @@
       if (dd) dd.textContent = "Pending";
       row.classList.remove("is-filled");
     }
-    if (intakeUrgency) intakeUrgency.classList.add("is-muted");
+    if (intakeUrgency) {
+      intakeUrgency.textContent = "Pending";
+      intakeUrgency.classList.add("is-muted");
+    }
   };
 
   const bubble = (speaker, text, opts = {}) => {
@@ -242,7 +245,7 @@
     if (callStatus) {
       if (shown === 0) callStatus.textContent = "Press Next turn to start the call.";
       else if (shown < turns.length) callStatus.textContent = "Turn " + shown + " shown. Press Next turn to continue.";
-      else callStatus.textContent = "Call complete. Intake saved to Convex. Press Reset to replay.";
+      else callStatus.textContent = "Sample intake complete. No database write occurs during this replay. Press Reset to replay.";
     }
     if (nextBtn) nextBtn.disabled = shown >= turns.length;
   };

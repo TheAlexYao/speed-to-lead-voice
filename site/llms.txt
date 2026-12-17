@@ -15,7 +15,7 @@ Visitors outside the US can step through a fictional sample call on the site at 
 - Average primary voice turn latency: about 260 ms on Cerebras, with automatic failover to Gemini on rate limits (429) or provider errors.
 - Live public-website lookup: about 400 ms, SSRF-guarded.
 - Structured emergency triage: P1, P2, and P3 intake covering issue, ZIP, callback window, and authorization, saved to Convex.
-- Test coverage: 44 unit and integration tests, plus 28 eval checks (14 offline and 14 live).
+- Test coverage: 52 unit and integration tests, plus 28 eval checks (14 offline and 14 live).
 
 ## Architecture
 

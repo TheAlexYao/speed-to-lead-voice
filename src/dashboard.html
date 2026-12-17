@@ -40,7 +40,7 @@ async function refresh(event){
     if(id!==revision)return
     sessionStorage.setItem('trigger',key)
     const rate=m.turnCount?Math.round(m.fallbackCount/m.turnCount*100):0
-    for(const [label,value] of [['Calls',m.totalCalls],['Completed',m.completedCalls],['Voice turns',m.turnCount],['Mean latency',m.avgLatencyMs+' ms'],['P95 latency',m.p95LatencyMs+' ms'],['Gemini fallback',rate+'%']]){
+    for(const [label,value] of [['Calls',m.totalCalls],['Completed',m.completedCalls],['Voice turns',m.turnCount],['Mean latency',m.avgLatencyMs+' ms'],['P95 latency',m.p95LatencyMs+' ms'],['Fallback',rate+'%']]){
       const cell=element('section','');cell.append(element('small',label),element('strong',value));stats.append(cell)
     }
     statusLine.textContent='Latest 100 calls · '+m.lookupCacheHits+' cache hits · '+m.lookupCacheMisses+' misses · '+m.recentErrors+' errors in the past hour'

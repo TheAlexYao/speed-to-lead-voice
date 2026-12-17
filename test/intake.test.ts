@@ -45,7 +45,7 @@ test("failover order is Cerebras, then Fireworks when configured, then Gemini", 
     if (name === "fireworks") {
       assert.equal(url, "https://api.fireworks.ai/inference/v1/chat/completions");
       const body = JSON.parse(String(init.body));
-      assert.equal(body.model, "deepseek-v4p1-flash-1214-ultrafast");
+      assert.equal(body.model, "accounts/fireworks/models/deepseek-v4p1-flash-1214");
       assert.equal(body.max_tokens, 500);
       if (fireworksStatus !== 200) return new Response(null, { status: fireworksStatus });
       return modelResponse("Fireworks reply");
@@ -72,6 +72,14 @@ test("failover order is Cerebras, then Fireworks when configured, then Gemini", 
   assert.equal(outcome.telemetry.provider, "gemini");
   assert.equal(outcome.telemetry.fallbackUsed, true);
   assert.equal(outcome.telemetry.fallbackReason, "503");
+
+  // Fireworks returns 404 (e.g. bad model ID): Gemini is still tried.
+  calls.length = 0;
+  fireworksStatus = 404;
+  outcome = await chat(messages);
+  assert.deepEqual(calls, ["cerebras", "fireworks", "gemini"]);
+  assert.equal(outcome.text, "Gemini reply");
+  assert.equal(outcome.telemetry.provider, "gemini");
 
   // Fireworks not configured: Gemini is tried directly after Cerebras.
   delete process.env.FIREWORKS_API_KEY;

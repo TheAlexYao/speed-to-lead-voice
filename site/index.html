@@ -85,9 +85,9 @@
           <p class="metric-detail">Issue, ZIP, callback window, authorization</p>
         </div>
         <div class="metric">
-          <p class="metric-value">44 + 28</p>
+          <p class="metric-value">52 + 28</p>
           <p class="metric-label">Tests &amp; evals</p>
-          <p class="metric-detail">44 unit/integration tests, 14 offline + 14 live evals</p>
+          <p class="metric-detail">52 unit/integration tests, 14 offline + 14 live evals</p>
         </div>
       </div>
     </section>
@@ -157,7 +157,7 @@
           <aside class="intake-panel" aria-label="Structured intake">
             <div class="intake-head">
               <h3>Structured intake (Convex)</h3>
-              <span class="badge badge-p1 is-muted" id="intake-urgency">P1</span>
+              <span class="badge badge-p1 is-muted" id="intake-urgency">Pending</span>
             </div>
             <dl class="intake-list" id="intake-list">
               <div class="intake-row" data-field="business"><dt>Business</dt><dd>Pending</dd></div>
@@ -218,8 +218,8 @@
             <p>Natural speech with barge-in. Interruptions trim the spoken reply to what the caller actually heard.</p>
           </article>
           <article class="stack-item">
-            <h3>Cerebras primary + Gemini failover</h3>
-            <p>Low-latency turns on Cerebras. Rate limits, errors, timeouts, or empty replies switch that turn to Gemini.</p>
+            <h3>Cerebras primary + Fireworks &amp; Gemini failover</h3>
+            <p>Low-latency turns on Cerebras. Rate limits, errors, timeouts, or empty replies fail over to Fireworks (when configured) and then Gemini.</p>
           </article>
           <article class="stack-item">
             <h3>SSRF-guarded website lookup</h3>

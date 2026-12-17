@@ -53,14 +53,19 @@ export function turnStats(turns: Telemetry[]) {
   };
 }
 
-export async function recentCalls() {
+export async function recentCallsWithStatus(): Promise<{ rows: CallRow[]; ok: boolean }> {
   const byId = new Map<string, CallRow>();
+  let ok = true;
   try {
     const saved = await convexQuery<CallRow[]>("calls:listRecent");
     if (Array.isArray(saved)) for (const row of saved) byId.set(row.callSid, row);
-  } catch { recordError(); }
+  } catch { ok = false; recordError(); }
   for (const [id, row] of calls) byId.set(id, { ...byId.get(id), ...row });
-  return [...byId.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, 100);
+  return { rows: [...byId.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, 100), ok };
+}
+
+export async function recentCalls() {
+  return (await recentCallsWithStatus()).rows;
 }
 
 export function callMetadata(row: CallRow) {

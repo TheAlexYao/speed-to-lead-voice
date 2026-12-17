@@ -17,7 +17,7 @@ const providers = {
     url: "https://api.cerebras.ai/v1/chat/completions", timeoutMs: 6000,
   },
   fireworks: {
-    key: "FIREWORKS_API_KEY", model: "FIREWORKS_MODEL", defaultModel: "deepseek-v4p1-flash-1214-ultrafast",
+    key: "FIREWORKS_API_KEY", model: "FIREWORKS_MODEL", defaultModel: "accounts/fireworks/models/deepseek-v4p1-flash-1214",
     url: "https://api.fireworks.ai/inference/v1/chat/completions", timeoutMs: 6000,
   },
   gemini: {
@@ -72,7 +72,7 @@ export async function chat(messages: ChatMessage[], options: { turn?: number; sc
       fallbackReason = String(result.status);
       result = await attempt("fireworks", messages, options.schema);
     }
-    if ((!fallbackUsed || retryable(result)) && process.env.GEMINI_API_KEY) {
+    if ((!fallbackUsed || !result.text) && process.env.GEMINI_API_KEY) {
       fallbackUsed = true;
       fallbackReason ??= String(result.status);
       result = await attempt("gemini", messages, options.schema);
