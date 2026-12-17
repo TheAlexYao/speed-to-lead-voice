@@ -6,7 +6,7 @@
   <title>Speed to Lead Voice: AI receptionist for home services in St. Petersburg</title>
   <meta name="description" content="Sarah answers every lead call in under a second, learns your business from your website in about 400 ms, handles interruptions, and saves P1/P2/P3 intake to your dashboard. Call the live demo at (727) 297-3038.">
   <link rel="canonical" href="https://speed-to-lead-voice.pages.dev/">
-  <meta name="theme-color" content="#f5f4f0">
+  <meta name="theme-color" content="#f7f3f0">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Speed to Lead Voice">
   <meta property="og:title" content="Speed to Lead Voice: answer every lead call in under a second">
@@ -17,7 +17,7 @@
   <meta name="twitter:description" content="Live AI receptionist for home services in St. Petersburg. Call the demo at (727) 297-3038.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap">
   <link rel="stylesheet" href="./styles.css">
   <script src="./app.js" defer></script>
 </head>
@@ -25,10 +25,9 @@
   <a class="skip-link" href="#main">Skip to content</a>
 
   <header class="site-header">
-    <div class="wrap header-inner">
+    <div class="header-inner">
       <a class="brand" href="#top" aria-label="Speed to Lead Voice, back to top">
         <span class="brand-name">Speed to Lead</span>
-        <span class="brand-tag">Voice AI</span>
       </a>
       <nav class="site-nav" aria-label="Primary">
         <a href="#demo">Try the demo</a>
@@ -36,7 +35,8 @@
         <a href="#sample-call">Sample call</a>
         <a href="#architecture">Architecture</a>
       </nav>
-      <a class="btn btn-secondary btn-small header-cta" href="https://contabo-vps.tail78096c.ts.net:10000/dashboard" target="_blank" rel="noopener noreferrer">Operator console</a>
+      <a class="nav-console" href="https://contabo-vps.tail78096c.ts.net:10000/dashboard" target="_blank" rel="noopener noreferrer">Operator console</a>
+      <a class="btn btn-primary btn-small header-cta" href="#demo">Hear the demo</a>
     </div>
   </header>
 
@@ -44,50 +44,44 @@
     <section class="hero" id="top">
       <div class="wrap hero-grid">
         <div class="hero-copy">
-          <p class="eyebrow">LIVE IN ST. PETERSBURG · BUILT FOR HOME SERVICES</p>
-          <h1>Answer every lead call in under a second.</h1>
-          <p class="subhead">When your crew is on a roof or under a sink, missed calls go to the next shop. Sarah picks up live, learns your business from your website in about 400 ms, handles interruptions naturally, and saves P1/P2/P3 intake straight to your dashboard.</p>
+          <p class="eyebrow">FOR TAMPA BAY</p>
+          <h1>Every call<br>answered.<br>Instantly.</h1>
+          <p class="subhead">AI front desk dispatch for Tampa Bay contractors.</p>
           <div class="cta-row">
-            <a class="btn btn-primary btn-large" href="tel:+17272973038">Call (727) 297-3038</a>
-            <button class="btn btn-secondary btn-large" type="button" id="copy-number" data-copy="+1 (727) 297-3038">Copy number</button>
+            <a class="btn btn-primary btn-large" href="#demo">Hear the demo</a>
+            <a class="text-link" href="#how-it-works">How it works <span class="chev" aria-hidden="true">&rsaquo;</span></a>
           </div>
-          <p class="hero-note">18+ live demo line. Say any company name or public website URL. No account required.</p>
         </div>
 
-        <aside class="qr-card" aria-label="Scan to dial the live demo">
-          <p class="qr-label">Scan to dial the live demo</p>
-          <img class="qr-image" src="./qr-call.svg" width="220" height="220" alt="QR code that dials the live demo number +1 727 297 3038">
-          <p class="qr-number"><a href="tel:+17272973038">(727) 297-3038</a></p>
-          <ol class="qr-steps">
-            <li>Say your business name or URL</li>
-            <li>Pitch a burst pipe, dead AC, or quote</li>
-            <li>Interrupt her mid-sentence to test barge-in</li>
-          </ol>
-        </aside>
+        <div class="hero-visual">
+          <img src="./hero-phone.webp" alt="iPhone showing an incoming call from a new customer answered instantly by Speed to Lead Voice" class="hero-phone" width="586" height="1180" loading="eager" decoding="async">
+        </div>
       </div>
     </section>
 
     <section class="benchmarks" aria-label="Measured benchmarks">
-      <div class="wrap metric-grid">
-        <div class="metric">
-          <p class="metric-value">~260 ms</p>
-          <p class="metric-label">Primary voice turn</p>
-          <p class="metric-detail">Cerebras; automatic failover on 429</p>
-        </div>
-        <div class="metric">
-          <p class="metric-value">~400 ms</p>
-          <p class="metric-label">Live site lookup</p>
-          <p class="metric-detail">SSRF-guarded public homepage parse</p>
-        </div>
-        <div class="metric">
-          <p class="metric-value">P1 / P2 / P3</p>
-          <p class="metric-label">Emergency triage</p>
-          <p class="metric-detail">Issue, ZIP, callback window, authorization</p>
-        </div>
-        <div class="metric">
-          <p class="metric-value">52 + 28</p>
-          <p class="metric-label">Tests &amp; evals</p>
-          <p class="metric-detail">52 unit/integration tests, 14 offline + 14 live evals</p>
+      <div class="wrap">
+        <div class="metric-grid">
+          <div class="metric">
+            <p class="metric-value">~260 ms</p>
+            <p class="metric-label">Primary voice turn</p>
+            <p class="metric-detail">Cerebras; automatic failover on 429</p>
+          </div>
+          <div class="metric">
+            <p class="metric-value">~400 ms</p>
+            <p class="metric-label">Live site lookup</p>
+            <p class="metric-detail">SSRF-guarded public homepage parse</p>
+          </div>
+          <div class="metric">
+            <p class="metric-value">P1 / P2 / P3</p>
+            <p class="metric-label">Emergency triage</p>
+            <p class="metric-detail">Issue, ZIP, callback window, authorization</p>
+          </div>
+          <div class="metric">
+            <p class="metric-value">52 + 28</p>
+            <p class="metric-label">Tests &amp; evals</p>
+            <p class="metric-detail">52 unit/integration tests, 14 offline + 14 live evals</p>
+          </div>
         </div>
       </div>
     </section>
@@ -100,32 +94,52 @@
           <p class="section-lede">These are fictional examples. When Sarah picks up, say your own company name or a public website URL, and she will answer as that business.</p>
         </div>
 
-        <div class="pill-row" role="tablist" aria-label="Demo scenarios">
-          <button class="pill" type="button" role="tab" id="tab-plumbing" aria-selected="true" aria-controls="demo-card" data-scenario="plumbing">Plumbing (P1)</button>
-          <button class="pill" type="button" role="tab" id="tab-hvac" aria-selected="false" aria-controls="demo-card" data-scenario="hvac">HVAC (P2)</button>
-          <button class="pill" type="button" role="tab" id="tab-roofing" aria-selected="false" aria-controls="demo-card" data-scenario="roofing">Roofing (P1)</button>
-          <button class="pill" type="button" role="tab" id="tab-custom" aria-selected="false" aria-controls="demo-card" data-scenario="custom">Custom URL</button>
-        </div>
-
-        <article class="prompt-card" id="demo-card" role="tabpanel" aria-labelledby="tab-plumbing">
-          <div class="prompt-card-head">
-            <div>
-              <p class="card-kicker" id="demo-trade">Plumbing</p>
-              <h3 id="demo-business">Suncoast Air &amp; Plumbing</h3>
+        <div class="demo-grid">
+          <aside class="live-card" aria-label="Scan to dial the live demo">
+            <p class="live-label"><span class="live-dot" aria-hidden="true"></span>LIVE DEMO LINE &middot; 18+</p>
+            <img class="qr-image" src="./qr-call.svg" width="200" height="200" alt="QR code that dials the live demo number +1 727 297 3038">
+            <p class="live-number"><a href="tel:+17272973038">(727) 297-3038</a></p>
+            <div class="live-actions">
+              <a class="btn btn-primary" href="tel:+17272973038">Call (727) 297-3038</a>
+              <button class="btn btn-secondary" type="button" id="copy-number" data-copy="+1 (727) 297-3038">Copy number</button>
             </div>
-            <span class="badge badge-p1" id="demo-urgency">P1 Emergency</span>
+            <ol class="qr-steps">
+              <li>Say your business name or URL</li>
+              <li>Pitch a burst pipe, dead AC, or quote</li>
+              <li>Interrupt her mid-sentence to test barge-in</li>
+            </ol>
+            <p class="live-note">Say any company name or public website URL. No account required.</p>
+          </aside>
+
+          <div class="scenario-col">
+            <div class="pill-row" role="tablist" aria-label="Demo scenarios">
+              <button class="pill" type="button" role="tab" id="tab-plumbing" aria-selected="true" aria-controls="demo-card" data-scenario="plumbing">Plumbing (P1)</button>
+              <button class="pill" type="button" role="tab" id="tab-hvac" aria-selected="false" aria-controls="demo-card" data-scenario="hvac">HVAC (P2)</button>
+              <button class="pill" type="button" role="tab" id="tab-roofing" aria-selected="false" aria-controls="demo-card" data-scenario="roofing">Roofing (P1)</button>
+              <button class="pill" type="button" role="tab" id="tab-custom" aria-selected="false" aria-controls="demo-card" data-scenario="custom">Custom URL</button>
+            </div>
+
+            <article class="prompt-card" id="demo-card" role="tabpanel" aria-labelledby="tab-plumbing">
+              <div class="prompt-card-head">
+                <div>
+                  <p class="card-kicker" id="demo-trade">Plumbing</p>
+                  <h3 id="demo-business">Suncoast Air &amp; Plumbing</h3>
+                </div>
+                <span class="badge badge-p1" id="demo-urgency">P1 Emergency</span>
+              </div>
+              <div class="prompt-block">
+                <p class="prompt-label">Say this when Sarah picks up</p>
+                <p class="prompt-script" id="demo-script"></p>
+                <button class="btn btn-secondary btn-small" type="button" id="copy-script">Copy script</button>
+              </div>
+              <div class="prompt-block">
+                <p class="prompt-label">What Sarah asks next</p>
+                <p class="prompt-next" id="demo-next"></p>
+              </div>
+              <p class="card-note">Speak naturally or interrupt her mid-sentence at any time. Barge-in is on.</p>
+            </article>
           </div>
-          <div class="prompt-block">
-            <p class="prompt-label">Say this when Sarah picks up</p>
-            <p class="prompt-script" id="demo-script"></p>
-            <button class="btn btn-secondary btn-small" type="button" id="copy-script">Copy script</button>
-          </div>
-          <div class="prompt-block">
-            <p class="prompt-label">What Sarah asks next</p>
-            <p class="prompt-next" id="demo-next"></p>
-          </div>
-          <p class="card-note">Speak naturally or interrupt her mid-sentence at any time. Barge-in is on.</p>
-        </article>
+        </div>
       </div>
     </section>
 
@@ -189,7 +203,7 @@
           <li class="step">
             <span class="step-num">2</span>
             <h3>Live lookup &amp; voice loop</h3>
-            <p>Sarah learns the business from its public website in about 400 ms, then answers turns on Cerebras in about 260 ms. A 429 fails over to Gemini automatically.</p>
+            <p>Sarah learns the business from its public website in about 400 ms, then answers turns on Cerebras in about 260 ms. Rate limits, errors, timeouts, or empty replies fail over to Fireworks (when configured) and then Gemini.</p>
           </li>
           <li class="step">
             <span class="step-num">3</span>
@@ -252,9 +266,12 @@
   <footer class="site-footer">
     <div class="wrap footer-inner">
       <p class="footer-brand">Speed to Lead Voice</p>
-      <p><a href="tel:+17272973038">(727) 297-3038</a></p>
-      <p><a href="https://github.com/TheAlexYao/speed-to-lead-voice" target="_blank" rel="noopener noreferrer">GitHub</a></p>
-      <p><a href="./llms.txt">llms.txt</a></p>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="tel:+17272973038">(727) 297-3038</a>
+        <a href="https://contabo-vps.tail78096c.ts.net:10000/dashboard" target="_blank" rel="noopener noreferrer">Operator console</a>
+        <a href="https://github.com/TheAlexYao/speed-to-lead-voice" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="./llms.txt">llms.txt</a>
+      </nav>
       <p class="footer-note">Demo line for evaluation only. Calls capture structured intake fields without storing full audio recordings.</p>
     </div>
   </footer>

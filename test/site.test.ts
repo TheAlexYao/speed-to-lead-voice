@@ -60,7 +60,7 @@ test("GET / redirects 302 to PUBLIC_SITE_URL and falls back on bad values", asyn
 });
 
 test("site/ ships the static assets with clean, public-safe copy", async () => {
-  for (const name of ["index.html", "styles.css", "app.js", "qr-call.svg", "robots.txt", "sitemap.xml", "llms.txt", "_headers"]) {
+  for (const name of ["index.html", "styles.css", "app.js", "qr-call.svg", "hero-phone.webp", "robots.txt", "sitemap.xml", "llms.txt", "_headers"]) {
     assert.ok(existsSync(file(`../site/${name}`)), `site/${name} should exist`);
   }
   const index = await readFile(file("../site/index.html"), "utf8");
@@ -81,6 +81,7 @@ test("site/ ships the static assets with clean, public-safe copy", async () => {
   assert.match(index, /href="tel:\+17272973038"/);
   assert.match(index, /rel="canonical" href="https:\/\/speed-to-lead-voice\.pages\.dev\/"/);
   assert.match(index, /SAMPLE WALKTHROUGH \(NOT A LIVE RECORDING\)/);
+  assert.match(index, /src="\.\/hero-phone\.webp"[^>]*class="hero-phone"/);
   assert.match(await readFile(file("../site/qr-call.svg"), "utf8"), /^<svg[\s\S]*#142426/);
   assert.match(combined, /speed-to-lead-voice\.pages\.dev/);
 });
