@@ -60,7 +60,8 @@ test("GET / redirects 302 to PUBLIC_SITE_URL and falls back on bad values", asyn
 });
 
 test("site/ ships the static assets with clean, public-safe copy", async () => {
-  for (const name of ["index.html", "styles.css", "app.js", "qr-call.svg", "hero-phone.webp", "robots.txt", "sitemap.xml", "llms.txt", "_headers"]) {
+  const webps = ["hero-phone.webp", "photo-jobsite.webp", "photo-phone-wave.webp", "photo-homeowner.webp", "photo-tools.webp"];
+  for (const name of ["index.html", "styles.css", "app.js", "qr-call.svg", ...webps, "robots.txt", "sitemap.xml", "llms.txt", "_headers"]) {
     assert.ok(existsSync(file(`../site/${name}`)), `site/${name} should exist`);
   }
   const index = await readFile(file("../site/index.html"), "utf8");
@@ -68,10 +69,19 @@ test("site/ ships the static assets with clean, public-safe copy", async () => {
   const all = await Promise.all(["index.html", "app.js", "llms.txt", "sitemap.xml", "robots.txt", "_headers", "styles.css"].map(n => readFile(file(`../site/${n}`), "utf8")));
   const combined = all.join("\n");
 
+  // Every WebP asset is referenced by the landing page.
+  for (const name of webps) assert.match(index, new RegExp(`src="\\./${name.replace(".", "\\.")}"`), `index.html should reference ${name}`);
+
   // No em dashes anywhere in the public copy.
-  for (const [name, text] of [["index.html", index], ["app.js", app], ["llms.txt", all[2]]]) {
+  for (const [name, text] of [["index.html", index], ["app.js", app], ["styles.css", all[6]], ["llms.txt", all[2]]]) {
     assert.ok(!text.includes("\u2014"), `site/${name} must not contain em dashes`);
   }
+
+  // Sample call pre-populates on load and never exposes placeholder rows.
+  assert.doesNotMatch(index, /Waiting\.\.\./);
+  assert.match(app, /showInitial\(\);/);
+  assert.match(app, /renderUpTo\(2\)/);
+  assert.match(index, /class="intake-row is-filled" data-field="business"/);
   // Fictional examples only: no real St. Petersburg businesses from the prospect list.
   const realNames = [/clog kings/i, /flow pros/i, /mitchell roofing/i, /phillips ac/i, /tidal restoration/i, /suncoast electric/i];
   for (const pattern of realNames) assert.doesNotMatch(combined, pattern);

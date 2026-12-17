@@ -48,7 +48,7 @@
     });
   };
 
-  // Hero: copy the demo number.
+  // Demo line: copy the number.
   const copyNumber = $("#copy-number");
   if (copyNumber) wireCopy(copyNumber, () => copyNumber.dataset.copy || "");
 
@@ -128,7 +128,7 @@
   renderScenario("plumbing", pills.find((pill) => pill.dataset.scenario === "plumbing") || pills[0]);
   if (copyScript) wireCopy(copyScript, () => (demoScript ? demoScript.textContent : ""));
 
-  // Sample call walkthrough.
+  // Sample call walkthrough. The first 2 turns are pre-populated on load.
   const turns = [
     {
       speaker: "Sarah",
@@ -144,7 +144,7 @@
       speaker: "Sarah",
       text: "That sounds urgent, I'm marking this as an emergency. Are you the homeowner or able to approve the repair?",
       interruptedAfter: "That sounds urgent, I'm marking this as an emergency.",
-      barge: { speaker: "Caller", text: "Yes, I own the home, and I already shut the main water off." },
+      cutIn: { speaker: "Caller", text: "Yes, I own the home, and I already shut the main water off." },
       intake: { authorized: "Yes, homeowner (main water shut off)" },
     },
     {
@@ -164,10 +164,13 @@
   const transcript = $("#transcript");
   const turnCount = $("#call-turn-count");
   const callStatus = $("#call-status");
+  const progressFill = $("#progress-fill");
+  const intakeUrgency = $("#intake-urgency");
+  const intakeRemaining = $("#intake-remaining");
+  const callPanel = $(".call-panel");
   const nextBtn = $("#call-next");
   const playBtn = $("#call-play");
   const resetBtn = $("#call-reset");
-  const intakeUrgency = $("#intake-urgency");
   let shown = 0;
   let playTimer = null;
 
@@ -182,12 +185,8 @@
   const resetIntake = () => {
     for (const row of document.querySelectorAll(".intake-row")) {
       const dd = row.querySelector("dd");
-      if (dd) dd.textContent = "Waiting...";
+      if (dd) dd.textContent = "";
       row.classList.remove("is-filled");
-    }
-    if (intakeUrgency) {
-      intakeUrgency.textContent = "Pending";
-      intakeUrgency.classList.add("is-muted");
     }
   };
 
@@ -196,7 +195,7 @@
     const head = el("div", "turn-head");
     head.appendChild(el("span", "turn-speaker", speaker));
     if (opts.tag) head.appendChild(el("span", "turn-latency", opts.tag));
-    if (opts.barge) head.appendChild(el("span", "barge-tag", "Interrupted"));
+    if (opts.cutIn) head.appendChild(el("span", "interrupt-tag", "Interrupted"));
     item.appendChild(head);
     const body = el("p", "turn-text");
     if (opts.interruptedAfter && text.startsWith(opts.interruptedAfter)) {
@@ -216,6 +215,7 @@
       playBtn.textContent = "Play";
       playBtn.setAttribute("aria-pressed", "false");
     }
+    if (callPanel) callPanel.classList.remove("is-playing");
   };
 
   const renderTurn = (turn) => {
@@ -224,28 +224,48 @@
       tag: turn.tag,
       interruptedAfter: turn.interruptedAfter,
     }));
-    if (turn.barge) {
-      const barge = bubble(turn.barge.speaker, turn.barge.text, { barge: true });
-      transcript.appendChild(barge);
+    if (turn.cutIn) {
+      transcript.appendChild(bubble(turn.cutIn.speaker, turn.cutIn.text, { cutIn: true }));
     }
     for (const [field, value] of Object.entries(turn.intake || {})) {
       setIntake(field, value);
       if (field === "urgency" && intakeUrgency) {
         intakeUrgency.textContent = value;
-        intakeUrgency.classList.remove("is-muted");
+        intakeUrgency.className = "badge badge-p1";
       }
     }
   };
 
   const updateStatus = () => {
-    if (turnCount) turnCount.textContent = "Step " + shown + " of " + turns.length;
-    if (callStatus) {
-      if (shown === 0) callStatus.textContent = "Press Next to start the sample call.";
-      else if (shown < turns.length) callStatus.textContent = "Step " + shown + " of " + turns.length + ". Press Next to keep going.";
-      else callStatus.textContent = "Sample call finished. Press Reset to play it again.";
+    if (turnCount) turnCount.textContent = shown + " of " + turns.length;
+    if (progressFill) progressFill.style.width = Math.round((shown / turns.length) * 100) + "%";
+    const filledCount = document.querySelectorAll(".intake-row.is-filled").length;
+    if (intakeRemaining) {
+      intakeRemaining.textContent = filledCount >= 8 ? "Ready to call back." : (8 - filledCount) + " more details fill in as you continue.";
     }
-    if (nextBtn) nextBtn.disabled = shown >= turns.length;
+    if (callStatus) {
+      if (shown === 0) callStatus.textContent = "Press Continue example to start the sample call.";
+      else if (shown < turns.length) callStatus.textContent = "Step " + shown + " of " + turns.length + ". Press Continue example to keep going.";
+      else callStatus.textContent = "Sample call finished. Press Restart or Play to run it again.";
+    }
+    if (nextBtn) {
+      const done = shown >= turns.length;
+      nextBtn.textContent = done ? "Done" : "Continue example";
+      nextBtn.disabled = done;
+    }
   };
+
+  const renderUpTo = (count) => {
+    if (!transcript) return;
+    transcript.replaceChildren();
+    resetIntake();
+    for (let i = 0; i < count && i < turns.length; i += 1) renderTurn(turns[i]);
+    shown = Math.min(count, turns.length);
+    updateStatus();
+  };
+
+  // Pre-populate the first 2 turns so the walkthrough never starts empty.
+  const showInitial = () => renderUpTo(2);
 
   const nextTurn = () => {
     if (shown >= turns.length) return false;
@@ -255,27 +275,28 @@
     return shown < turns.length;
   };
 
-  const resetCall = () => {
-    stopPlay();
-    shown = 0;
-    if (transcript) transcript.replaceChildren();
-    resetIntake();
-    updateStatus();
-  };
-
-  if (nextBtn) nextBtn.addEventListener("click", () => nextTurn());
-  if (resetBtn) resetBtn.addEventListener("click", resetCall);
+  if (nextBtn) {
+    nextBtn.addEventListener("click", () => {
+      if (shown >= turns.length) return;
+      stopPlay();
+      nextTurn();
+    });
+  }
+  if (resetBtn) resetBtn.addEventListener("click", () => { stopPlay(); showInitial(); });
   if (playBtn) {
     playBtn.addEventListener("click", () => {
       if (playTimer) { stopPlay(); return; }
-      if (shown >= turns.length) resetCall();
-      playBtn.textContent = "Pause";
-      playBtn.setAttribute("aria-pressed", "true");
+      if (shown >= turns.length) renderUpTo(1);
+      if (playBtn) {
+        playBtn.textContent = "Pause";
+        playBtn.setAttribute("aria-pressed", "true");
+      }
+      if (callPanel) callPanel.classList.add("is-playing");
       if (!nextTurn()) { stopPlay(); return; }
       playTimer = setInterval(() => {
         if (!nextTurn()) stopPlay();
       }, 1700);
     });
   }
-  resetCall();
+  showInitial();
 })();
