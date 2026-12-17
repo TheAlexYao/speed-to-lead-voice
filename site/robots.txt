@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://speed-to-lead-voice.pages.dev/sitemap.xml

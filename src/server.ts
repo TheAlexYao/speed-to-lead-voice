@@ -27,12 +27,27 @@ try {
   process.exit(1);
 }
 
+// Where bare GET / sends visitors: the public marketing site. Any value that is not an http(s)
+// URL falls back to the hosted site, so a typo in the env var cannot break the root route.
+export const DEFAULT_PUBLIC_SITE_URL = "https://speed-to-lead-voice.pages.dev";
+export function publicSiteUrl(raw: string | undefined): string {
+  const value = raw?.trim();
+  if (!value) return DEFAULT_PUBLIC_SITE_URL;
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.toString() : DEFAULT_PUBLIC_SITE_URL;
+  } catch {
+    return DEFAULT_PUBLIC_SITE_URL;
+  }
+}
+
 const app = express();
 app.use(express.urlencoded({ extended: false }));
 app.use(express.json());
 app.use("/api", triggerRoutes);
 const server = createServer(app);
 const wss = new WebSocketServer({ noServer: true });
+app.get("/", (_req, res) => res.redirect(302, publicSiteUrl(process.env.PUBLIC_SITE_URL)));
 app.get("/dashboard", (_req, res) => res.sendFile(fileURLToPath(new URL("./dashboard.html", import.meta.url))));
 app.get("/health", (_req, res) => res.json({ ok: true }));
 // Inbound calls to the demo number. DEMO_BUSINESS_SLUG pins the line to one business; without it (or

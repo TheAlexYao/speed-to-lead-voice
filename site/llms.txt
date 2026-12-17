@@ -1,0 +1,31 @@
+# Speed to Lead Voice
+
+Speed to Lead Voice is a live AI phone receptionist for home services companies in St. Petersburg, Florida. The voice agent, Sarah, answers lead calls in under a second, learns about the caller's business from a public website, handles interruptions, and saves structured P1, P2, or P3 emergency intake to an operator dashboard.
+
+## Try it
+
+Call the live demo line: (727) 297-3038 (US number, dialed as tel:+17272973038).
+
+The demo is an 18+ evaluation line. No account is required. When Sarah picks up, say any company name or public website URL. Then pitch a realistic job, such as a burst pipe, a dead AC, or a quote request. You can interrupt her mid-sentence to test barge-in.
+
+Visitors outside the US can step through a fictional sample call on the site at https://speed-to-lead-voice.pages.dev/#sample-call.
+
+## Verified metrics
+
+- Average primary voice turn latency: about 260 ms on Cerebras, with automatic failover to Gemini on rate limits (429) or provider errors.
+- Live public-website lookup: about 400 ms, SSRF-guarded.
+- Structured emergency triage: P1, P2, and P3 intake covering issue, ZIP, callback window, and authorization, saved to Convex.
+- Test coverage: 44 unit and integration tests, plus 28 eval checks (14 offline and 14 live).
+
+## Architecture
+
+- Twilio ConversationRelay for inbound calls and the signed WebSocket relay.
+- ElevenLabs v4 voice for speech, with barge-in support.
+- Cerebras as the primary LLM with Gemini as automatic failover.
+- SSRF-guarded website lookup that parses public homepages for business details.
+- Convex for persistence of calls, transcripts, intake, and summaries.
+- Express and WebSocket Node server serving TwiML, the relay, the API, and the operator dashboard.
+
+## Source
+
+GitHub: https://github.com/TheAlexYao/speed-to-lead-voice
