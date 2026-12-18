@@ -836,12 +836,12 @@ a:hover {
 }
 
 .prompt-card {
-  min-height: 420px;
+  min-height: 424px;
 }
 
 @media (max-width: 1020px) {
   .prompt-card {
-    min-height: 448px;
+    min-height: 476px;
   }
 }
 
@@ -990,6 +990,7 @@ a:hover {
 
 .call-status {
   font-size: 13.5px;
+  line-height: 1.5;
   color: var(--muted-soft);
 }
 
@@ -1044,7 +1045,7 @@ a:hover {
   min-height: 6.8em;
 }
 
-@media (min-width: 1021px) and (max-width: 1080px) {
+@media (min-width: 1021px) and (max-width: 1100px) {
   .intake-row[data-field="summary"] dd {
     min-height: 9.8em;
   }
@@ -1513,7 +1514,7 @@ a:hover {
 @media (max-width: 560px) {
   .prompt-card {
     padding: 22px 18px;
-    min-height: 480px;
+    min-height: 484px;
   }
 
   .prompt-card-head {
@@ -1532,6 +1533,26 @@ a:hover {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+  }
+
+  .call-status {
+    min-height: 3em;
+  }
+}
+
+@media (max-width: 414px) {
+  .prompt-card {
+    min-height: 526px;
+  }
+}
+
+@media (max-width: 389px) {
+  .prompt-card {
+    min-height: 576px;
+  }
+
+  .intake-row[data-field="summary"] dd {
+    min-height: 9.8em;
   }
 }
 
