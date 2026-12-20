@@ -84,6 +84,9 @@ test("inbound walk-up call: greeting, memory, ordered transcript, recovery from 
   const twiml = await res.text();
   assert.match(twiml, /<ConversationRelay[^>]*welcomeGreetingInterruptible="none"/);
   assert.match(twiml, /<ConversationRelay[^>]*interruptSensitivity="low"/);
+  assert.match(twiml, /<ConversationRelay[^>]*transcriptionProvider="Deepgram"/);
+  assert.match(twiml, /<ConversationRelay[^>]*speechModel="flux"/);
+  assert.match(twiml, /<ConversationRelay[^>]*hints=/);
   const call = await dial(t, twiml, "CAinbound");
   assert.equal(call.greeting, WALK_UP_GREETING);
   assert.equal(call.url.searchParams.get("callSid"), "CAinbound");
