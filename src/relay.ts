@@ -13,7 +13,7 @@ export function conversationRelayTwiml(opts: { url: string; welcomeGreeting: str
     welcomeGreeting: opts.welcomeGreeting,
     ttsProvider: "ElevenLabs",
     transcriptionProvider: "Deepgram",
-    speechModel: "flux",
+    speechModel: "nova-3-general",
     hints: "Pelican Cove Plumbing and Air, St. Petersburg, Beach Drive, Tampa Bay, Clog Kings, Flow Pros, Mitchell Roofing, Phillips Air Conditioning",
     welcomeGreetingInterruptible: "none",
     interruptSensitivity: "low",
