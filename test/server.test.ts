@@ -228,12 +228,13 @@ test("dashboard loads without data and protects both operator endpoints", async 
   assert.match(html, /priceAsked/);
   assert.match(html, /addressProvided/);
   assert.match(html, /outcome-estimate-window-requested/);
-  assert.match(html, /--paper:#f4f1ea/);
-  assert.match(html, /--signal:#e8a317/);
-  assert.match(html, /"Plus Jakarta Sans"/);
+  assert.match(html, /--signal:#059669/);
+  assert.match(html, /--ink:#090D16/);
+  assert.match(html, /id="signal-mark"/);
+  assert.doesNotMatch(html, /--paper:#f4f1ea|--signal:#e8a317/);
   const siteCss = await readFile(file("../site/styles.css"), "utf8");
-  assert.match(siteCss, /--paper: #f4f1ea/);
-  assert.match(siteCss, /--signal: #e8a317/);
+  assert.match(siteCss, /--bg: #f7f3f0/);
+  assert.match(siteCss, /--navy: #0b1938/);
   assert.match(siteCss, /"Plus Jakarta Sans"/);
   for (const route of ["/api/calls", "/api/metrics"]) {
     assert.equal((await server.get(route)).status, 401);

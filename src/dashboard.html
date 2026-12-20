@@ -3,251 +3,255 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Live Call Desk · Speed to Lead</title>
-<meta name="theme-color" content="#f4f1ea">
+<title>Call intake · Speed to Lead</title>
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32' fill='none'%3E%3Crect width='32' height='32' rx='7' fill='%23090D16'/%3E%3Cpath fill='%23FFFFFF' d='M4 14H8V18H4ZM10 10H14V22H10ZM16 6H20V26H16Z'/%3E%3Cpath fill='%23059669' d='M22 8L30 16L22 24V18L24 16L22 14Z'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap">
 <style>
 :root{
-  --paper:#f4f1ea;
-  --paper-alt:#eae5da;
-  --surface:#fffdf8;
-  --ink:#142426;
-  --ink-deep:#0c1415;
-  --ink-soft:#1e3335;
-  --muted:#586160;
-  --muted-soft:#606a68;
-  --signal:#e8a317;
-  --signal-bright:#f4b942;
-  --signal-deep:#8a5200;
-  --signal-wash:#fbf0d8;
-  --emerald:#13594e;
-  --emerald-deep:#0e463e;
-  --emerald-wash:#ddf0ea;
-  --red:#b42318;
-  --red-wash:#fee4e2;
-  --amber-ink:#9a5b00;
-  --amber-wash:#fef0c7;
-  --green:#2fa36b;
-  --hairline:rgba(20,36,38,.12);
-  --hairline-strong:rgba(20,36,38,.2);
-  --radius-sm:6px;
-  --radius-md:12px;
-  --radius-lg:18px;
-  --font-display:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,ui-sans-serif,system-ui,sans-serif;
-  --font-body:"Inter",-apple-system,BlinkMacSystemFont,"SF Pro Text",ui-sans-serif,system-ui,"Segoe UI",sans-serif;
+  color-scheme:light;
+  --white:#FFFFFF;
+  --canvas:#F8F9FB;
+  --surface-subtle:#F3F4F6;
+  --ink:#090D16;
+  --ink-hover:#1F2937;
+  --telemetry:#111827;
+  --text-primary:#090D16;
+  --text-secondary:#4B5563;
+  --text-muted:#6B7280;
+  --border:#E5E7EB;
+  --border-strong:#D1D5DB;
+  --signal:#059669;
+  --signal-hover:#047857;
+  --signal-ink:#065F46;
+  --signal-tint:#ECFDF5;
+  --signal-on-dark:#34D399;
+  --p1:#DC2626;
+  --p1-ink:#B91C1C;
+  --p1-bg:#FEF2F2;
+  --p2:#D97706;
+  --p2-ink:#92400E;
+  --p2-bg:#FFFBEB;
+  --p3:#475569;
+  --p3-bg:#F1F5F9;
+  --font-sans:"Inter",-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;
+  --font-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --radius-chip:4px;
+  --radius-control:6px;
+  --radius-panel:10px;
+  --nav-height:64px;
+  --console-width:1440px;
+  --ease:cubic-bezier(.2,0,0,1);
 }
-*{box-sizing:border-box}
-html{background:var(--paper)}
-body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 var(--font-body);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;overflow-x:clip}
-h1,h2,h3{font-family:var(--font-display);margin:0;line-height:1.1;letter-spacing:-.022em;text-wrap:balance}
-p{margin:0}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--canvas)}
+body{margin:0;background:var(--canvas);color:var(--text-primary);font:14px/1.5 var(--font-sans);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;overflow-x:clip}
+h1,h2,h3,p{margin:0}
+h1,h2{text-wrap:balance}
 button,input{font:inherit}
 button{cursor:pointer}
 [hidden]{display:none!important}
-:focus-visible{outline:2px solid var(--ink);outline-offset:3px;border-radius:4px}
+:focus-visible{outline:3px solid var(--signal);outline-offset:3px;border-radius:4px}
 
-/* Shared brand mark and micro type */
-.brand-mark{width:14px;height:14px;flex:none;background:var(--signal);border:1px solid var(--ink);position:relative;border-radius:2px}
-.brand-mark::after{content:"";position:absolute;inset:4px;background:var(--ink);border-radius:1px}
-.eyebrow{font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--ink);display:inline-flex;align-items:center;gap:9px;font-variant-numeric:tabular-nums}
-.eyebrow::before{content:"";width:18px;height:2px;background:var(--signal);flex:none}
+.numeric,.mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums slashed-zero}
+
+/* Shared full-width sticky topbar */
+.topbar{position:sticky;top:0;z-index:50;width:100%;min-height:var(--nav-height);background:rgba(255,255,255,.94);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-bottom:1px solid var(--border)}
+.topbar-inner{max-width:var(--console-width);min-height:var(--nav-height);margin:0 auto;padding:10px clamp(20px,3vw,40px);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px}
+.brand{display:inline-flex;align-items:center;gap:10px;min-width:0;color:var(--ink);text-decoration:none}
+.brand-svg{display:block;flex:none}
+.brand-name{font-size:16px;font-weight:700;letter-spacing:-.025em;white-space:nowrap}
+.brand-sep{width:1px;height:18px;background:var(--border-strong);flex:none}
+.brand-sub{font-size:14px;font-weight:500;color:var(--text-secondary);white-space:nowrap}
+.topbar-right{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+
+/* Status indicator */
+.live-pill{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--signal-ink);background:var(--signal-tint);border:1px solid rgba(5,150,105,.22);padding:5px 10px;border-radius:var(--radius-chip);white-space:nowrap}
+.live-dot{width:6px;height:6px;border-radius:50%;background:var(--signal);flex:none}
+.live-pill.offline{color:var(--p1-ink);background:var(--p1-bg);border-color:rgba(220,38,38,.25)}
+.live-pill.offline .live-dot{background:var(--p1)}
 
 /* Buttons */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:600;font-size:15px;line-height:1;padding:13px 22px;border-radius:8px;border:1px solid transparent;white-space:nowrap;transition:background-color .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease}
-.btn-primary{background:var(--signal);color:var(--ink-deep);border-color:var(--ink);box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 4px 14px rgba(20,36,38,.12)}
-.btn-primary:hover{background:var(--signal-bright)}
-.btn-secondary{background:var(--surface);color:var(--ink);border-color:var(--hairline-strong)}
-.btn-secondary:hover{border-color:var(--ink);box-shadow:0 2px 8px rgba(20,36,38,.06)}
-.btn-ghost{background:transparent;color:var(--muted);border-color:transparent}
-.btn-ghost:hover{background:rgba(20,36,38,.06);color:var(--ink)}
-.btn-small{font-size:13.5px;padding:9px 15px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:600;letter-spacing:-.01em;line-height:1;padding:0 16px;min-height:40px;border-radius:var(--radius-control);border:1px solid transparent;white-space:nowrap;transition:background-color 120ms var(--ease),border-color 120ms var(--ease),color 120ms var(--ease)}
+.btn-primary{background:var(--ink);color:var(--white);border-color:var(--ink)}
+.btn-primary:hover{background:var(--ink-hover);border-color:var(--ink-hover)}
+.btn-secondary{background:var(--white);color:var(--ink);border-color:var(--border-strong)}
+.btn-secondary:hover{background:var(--canvas);border-color:var(--ink)}
+.btn-ghost{background:transparent;color:var(--text-secondary);border-color:transparent;padding:0 10px}
+.btn-ghost:hover{background:var(--surface-subtle);color:var(--ink)}
+.btn-small{min-height:36px;padding:0 12px;font-size:13.5px}
 
-/* Locked sign-in */
-.lock{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:28px 20px;background-image:linear-gradient(var(--hairline) 1px,transparent 1px),linear-gradient(90deg,var(--hairline) 1px,transparent 1px);background-size:64px 64px;background-position:-1px -1px}
-.lock-card{width:100%;max-width:452px;background:var(--surface);border:1px solid var(--hairline-strong);border-radius:var(--radius-lg);padding:38px 36px 32px;box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 24px 60px rgba(20,36,38,.10);position:relative;overflow:hidden}
-.lock-card::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:var(--signal)}
-.lock-brand{display:inline-flex;align-items:center;gap:10px;margin-bottom:26px}
-.lock-name{font-family:var(--font-display);font-weight:800;font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink)}
-.lock-card h1{font-size:clamp(30px,6vw,38px);font-weight:800;margin-bottom:10px;letter-spacing:-.03em}
-.lock-lede{color:var(--muted);font-size:15.5px;margin-bottom:26px;max-width:34ch}
-.lock-card form{display:flex;flex-direction:column;gap:10px}
-.lock-card label{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
-.lock-card input{width:100%;min-height:48px;padding:12px 15px;border:1px solid var(--hairline-strong);border-radius:8px;background:var(--paper);color:var(--ink);font-size:16px}
-.lock-card input::placeholder{color:#8d9490}
-.lock-card input:focus{border-color:var(--ink);background:var(--surface)}
-.lock-card .btn{min-height:48px;margin-top:6px}
-.hint{margin-top:16px;font-size:13.5px;color:var(--muted-soft)}
-.status{margin:0 0 18px;font-size:13.5px;color:var(--muted-soft);min-height:1.4em}
-.lock-card .status{margin:14px 0 0}
-
-/* Top bar: same floating slab as the public site header */
-.topbar{position:sticky;top:16px;z-index:20;margin-top:20px;padding:0 28px}
-.topbar-inner{max-width:1200px;height:72px;margin:0 auto;padding:0 14px 0 22px;background:rgba(255,253,248,.94);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border:1px solid var(--hairline-strong);border-radius:var(--radius-md);box-shadow:0 1px 0 rgba(255,255,255,.85) inset,0 6px 24px rgba(20,36,38,.06);display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
-.brand{display:inline-flex;align-items:center;gap:10px;margin-right:auto;min-width:0}
-.brand-name{font-family:var(--font-display);font-weight:800;font-size:16px;letter-spacing:-.025em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.brand-sep{width:1px;height:16px;background:var(--hairline-strong);flex:none}
-.brand-sub{font-size:14px;font-weight:500;color:var(--muted);white-space:nowrap}
-.live-pill{display:inline-flex;align-items:center;gap:8px;font-size:11.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--emerald);background:var(--emerald-wash);border:1px solid rgba(19,89,78,.22);padding:6px 11px;border-radius:var(--radius-sm)}
-.live-dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px rgba(47,163,107,.18);animation:live-pulse 2.4s ease-in-out infinite}
-.live-pill.offline{color:var(--red);background:var(--red-wash);border-color:rgba(180,35,24,.25)}
-.live-pill.offline .live-dot{background:var(--red);box-shadow:0 0 0 3px rgba(180,35,24,.14);animation:none}
-@keyframes live-pulse{0%,100%{box-shadow:0 0 0 3px rgba(47,163,107,.18)}50%{box-shadow:0 0 0 6px rgba(47,163,107,.08)}}
-.topbar-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.topbar .btn-small{min-height:40px}
-.topbar .btn-ghost{color:var(--muted)}
-.switch{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:500;color:var(--muted);cursor:pointer;padding:6px 4px;user-select:none;min-height:40px}
+/* Auto-refresh toggle */
+.switch{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:500;color:var(--text-secondary);cursor:pointer;user-select:none;min-height:36px}
 .switch input{position:absolute;opacity:0;width:1px;height:1px}
-.switch-track{position:relative;width:36px;height:20px;border-radius:999px;background:rgba(20,36,38,.18);transition:background-color .16s ease;flex:none}
-.switch-track::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--surface);box-shadow:0 1px 3px rgba(20,36,38,.25);transition:transform .16s ease}
-.switch input:checked+.switch-track{background:var(--ink)}
-.switch input:checked+.switch-track::after{transform:translateX(16px);background:var(--signal)}
-.switch input:focus-visible+.switch-track{outline:2px solid var(--ink);outline-offset:2px}
+.switch-track{position:relative;width:34px;height:20px;border-radius:999px;background:var(--border-strong);transition:background-color 120ms var(--ease);flex:none}
+.switch-track::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--white);transition:transform 120ms var(--ease)}
+.switch input:checked+.switch-track{background:var(--signal)}
+.switch input:checked+.switch-track::after{transform:translateX(14px)}
+.switch input:focus-visible+.switch-track{outline:3px solid var(--signal);outline-offset:2px}
 
-/* Page */
-.wrap{max-width:1200px;margin:0 auto;padding:0 28px 64px}
-.head-status{margin:0;font-size:13px;color:var(--muted-soft);font-variant-numeric:tabular-nums;white-space:nowrap}
-.page-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px;padding:30px 0 18px;border-bottom:1px solid var(--hairline-strong)}
-.page-head h1{font-size:clamp(30px,3.4vw,44px);font-weight:800;letter-spacing:-.03em}
-.page-head p{margin-top:8px;color:var(--muted);font-size:15px;max-width:62ch}
-.eyebrow{margin-bottom:14px}
+/* Locked sign-in screen (white, split 2-column, zero floating card or graph paper) */
+.lock-shell{min-height:100dvh;display:flex;flex-direction:column;background:var(--white)}
+.lock-main{flex:1;display:flex;align-items:center;justify-content:center;padding:48px 24px}
+.lock-grid{width:100%;max-width:920px;display:grid;grid-template-columns:minmax(0,1fr) 1px minmax(0,360px);gap:48px;align-items:center}
+.lock-divider{width:1px;align-self:stretch;background:var(--border)}
+.lock-intro{display:flex;flex-direction:column;gap:14px}
+.lock-kicker{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--signal-ink)}
+.lock-intro h1{font-size:clamp(30px,4vw,38px);font-weight:700;letter-spacing:-.03em;line-height:1.1;color:var(--ink)}
+.lock-intro p{font-size:16px;line-height:1.6;color:var(--text-secondary);max-width:38ch}
+.lock-form-col h2{font-size:18px;font-weight:600;letter-spacing:-.015em;margin-bottom:18px;color:var(--ink)}
+.lock-form{display:flex;flex-direction:column;gap:14px}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:13px;font-weight:600;color:var(--text-primary)}
+.field input{width:100%;height:44px;padding:0 12px;border:1px solid var(--border-strong);border-radius:var(--radius-control);background:var(--white);color:var(--ink);font-size:15px;transition:border-color 120ms var(--ease)}
+.field input::placeholder{color:var(--text-muted)}
+.field input:focus{outline:none;border-color:var(--signal);box-shadow:0 0 0 3px rgba(5,150,105,.14)}
+.lock-form .btn-primary{width:100%;min-height:44px}
+.hint{margin-top:12px;font-size:13px;color:var(--text-muted)}
+.status{font-size:13px;color:var(--text-muted);min-height:1.4em}
+.lock-form-col .status{margin-top:10px}
+.status.is-error{color:var(--p1-ink)}
 
-/* KPI strip */
-.kpi-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:18px 0 26px}
-.kpi{background:var(--surface);border:1px solid var(--hairline);border-radius:var(--radius-md);padding:16px 18px 15px;min-height:132px;display:flex;flex-direction:column;gap:4px;box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 2px 10px rgba(20,36,38,.03);position:relative;overflow:hidden}
-.kpi.signal{border-color:rgba(232,163,23,.5);background:linear-gradient(180deg,var(--surface) 0%,var(--signal-wash) 100%)}
-.kpi.signal::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:var(--signal)}
-.kpi.accent{border-color:rgba(180,35,24,.3);background:linear-gradient(180deg,var(--surface) 0%,#fff6f5 100%)}
-.kpi.accent::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:var(--red)}
-.kpi-label{font-size:11px;font-weight:700;letter-spacing:.11em;text-transform:uppercase;color:var(--muted)}
-.kpi-figure{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-top:2px}
-.kpi-value{font-family:var(--font-display);font-size:clamp(28px,2.6vw,36px);font-weight:800;letter-spacing:-.035em;line-height:1.04;font-variant-numeric:tabular-nums;color:var(--ink)}
-.kpi.accent .kpi-value{color:var(--red)}
-.kpi.signal .kpi-value{color:var(--ink-deep)}
-.kpi-rate-pill{display:inline-flex;align-items:center;font-size:12px;font-weight:700;line-height:1;padding:5px 8px;border-radius:var(--radius-sm);background:var(--signal-wash);border:1px solid rgba(232,163,23,.45);color:var(--signal-deep);font-variant-numeric:tabular-nums;white-space:nowrap}
-.kpi-sub{font-size:12.5px;line-height:1.45;color:var(--muted-soft);margin-top:auto}
-.kpi-rate{font-weight:700;color:var(--signal-deep)}
-.health-pill{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;margin-top:4px;font-family:var(--font-display);font-size:19px;font-weight:700;letter-spacing:-.015em;padding:7px 13px;border-radius:8px;line-height:1.2;border:1px solid transparent}
-.health-pill .dot{width:9px;height:9px;border-radius:50%;background:currentColor}
-.health-pill.ok{background:var(--emerald-wash);color:var(--emerald);border-color:rgba(19,89,78,.2)}
-.health-pill.warn{background:var(--red-wash);color:var(--red);border-color:rgba(180,35,24,.22)}
-.health-pill.standby{background:var(--paper-alt);color:var(--muted);border-color:var(--hairline)}
+/* Workspace */
+.wrap{max-width:var(--console-width);margin:0 auto;padding:28px clamp(20px,3vw,40px) 64px}
+.page-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px;margin-bottom:24px}
+.page-head h1{font-size:28px;font-weight:700;letter-spacing:-.025em;line-height:1.25}
+.page-head p{margin-top:4px;font-size:14.5px;color:var(--text-secondary);max-width:60ch}
+.head-status{font-family:var(--font-mono);font-size:12px;color:var(--text-muted);font-variant-numeric:tabular-nums}
+.head-status.is-stale{color:var(--p2-ink);background:var(--p2-bg);border:1px solid rgba(217,119,6,.25);padding:4px 10px;border-radius:var(--radius-chip)}
 
-/* Queue */
-.queue{background:var(--surface);border:1px solid var(--hairline-strong);border-radius:var(--radius-lg);padding:28px;box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 8px 30px rgba(20,36,38,.04)}
-.queue-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:18px}
-.queue-head h2{font-size:clamp(24px,2.6vw,32px);font-weight:800;letter-spacing:-.028em}
-.queue-sub{margin-top:6px;font-size:14.5px;color:var(--muted);max-width:64ch}
-.queue-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:20px}
-.filter-pills{display:flex;flex-wrap:wrap;gap:8px}
-.pill{font-size:13.5px;font-weight:600;padding:9px 15px;min-height:40px;border-radius:8px;border:1px solid var(--hairline-strong);background:var(--surface);color:var(--muted);transition:background-color .15s ease,color .15s ease,border-color .15s ease;font-variant-numeric:tabular-nums}
-.pill:hover{border-color:var(--ink);color:var(--ink)}
-.pill.active{background:var(--ink);border-color:var(--ink);color:var(--surface)}
-.queue-tools input[type="search"]{flex:1 1 220px;max-width:340px;min-height:42px;padding:10px 14px;border:1px solid var(--hairline-strong);border-radius:8px;background:var(--paper);color:var(--ink);font-size:14.5px}
-.queue-tools input[type="search"]::placeholder{color:#8d9490}
-.queue-tools input[type="search"]:focus{border-color:var(--ink);background:var(--surface)}
+/* Six-metric KPI strip: single hairline container */
+.kpi-strip{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));background:var(--white);border:1px solid var(--border);border-radius:var(--radius-panel);overflow:hidden;margin-bottom:28px}
+.kpi{padding:18px 20px;display:flex;flex-direction:column;gap:6px;border-left:1px solid var(--border);min-width:0}
+.kpi:first-child{border-left:0}
+.kpi-label{font-size:12px;font-weight:500;color:var(--text-secondary);line-height:1.35}
+.kpi-figure{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 8px}
+.kpi-value{font-family:var(--font-mono);font-size:26px;font-weight:600;letter-spacing:-.035em;line-height:1.2;color:var(--ink);font-variant-numeric:tabular-nums slashed-zero}
+.kpi.accent .kpi-value{color:var(--p1-ink)}
+.kpi-rate-pill{display:inline-flex;align-items:center;font-family:var(--font-mono);font-size:11px;font-weight:600;padding:2px 6px;border-radius:var(--radius-chip);background:var(--signal-tint);color:var(--signal-ink);white-space:nowrap}
+.kpi-sub{font-size:12px;line-height:1.4;color:var(--text-muted);margin-top:auto}
+.health-pill{display:inline-flex;align-items:center;gap:7px;align-self:flex-start;font-size:14px;font-weight:600;padding:4px 10px;border-radius:var(--radius-chip);line-height:1.3;margin-top:2px}
+.health-pill .dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.health-pill.ok{background:var(--signal-tint);color:var(--signal-ink)}
+.health-pill.warn{background:var(--p1-bg);color:var(--p1-ink)}
+.health-pill.standby{background:var(--p3-bg);color:var(--p3)}
 
-.call-list{display:flex;flex-direction:column;gap:14px}
-.empty{padding:30px;text-align:center;color:var(--muted-soft);font-size:15px;border:1px dashed var(--hairline-strong);border-radius:var(--radius-md);background:var(--paper)}
-.call-card{background:var(--surface);border:1px solid var(--hairline);border-radius:var(--radius-md);padding:20px 22px;display:flex;flex-direction:column;gap:10px;transition:border-color .15s ease,box-shadow .15s ease}
-.call-card:hover{border-color:rgba(20,36,38,.28);box-shadow:0 6px 20px rgba(20,36,38,.06)}
-.call-card.is-urgent{border-left:4px solid var(--red);background:linear-gradient(90deg,#fff6f5 0%,var(--surface) 42%)}
-.call-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}
-.call-business{font-size:19px;font-weight:700;letter-spacing:-.02em}
+/* Callback queue container */
+.queue{background:var(--white);border:1px solid var(--border);border-radius:var(--radius-panel);overflow:hidden}
+.queue-head{padding:20px 24px 0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px}
+.queue-title-row{display:flex;align-items:baseline;gap:10px}
+.queue-head h2{font-size:18px;font-weight:600;letter-spacing:-.015em;color:var(--ink)}
+.queue-count{font-family:var(--font-mono);font-size:12px;font-weight:500;color:var(--text-muted);background:var(--surface-subtle);padding:2px 8px;border-radius:var(--radius-chip)}
+.search-wrap{position:relative;flex:0 1 300px;min-width:220px}
+.search-wrap svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--text-muted);pointer-events:none}
+.search-wrap input{width:100%;height:38px;padding:0 12px 0 34px;border:1px solid var(--border-strong);border-radius:var(--radius-control);background:var(--white);color:var(--ink);font-size:13.5px}
+.search-wrap input::placeholder{color:var(--text-muted)}
+.search-wrap input:focus{outline:none;border-color:var(--signal);box-shadow:0 0 0 3px rgba(5,150,105,.14)}
+
+/* Filter tabs with 2px emerald bottom indicator */
+.filter-bar{display:flex;flex-wrap:wrap;gap:4px 20px;padding:12px 24px 0;border-bottom:1px solid var(--border)}
+.pill{position:relative;display:inline-flex;align-items:center;gap:7px;background:transparent;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:10px 2px;font-size:13.5px;font-weight:500;color:var(--text-secondary);transition:color 120ms var(--ease),border-color 120ms var(--ease);white-space:nowrap}
+.pill:hover{color:var(--ink)}
+.pill.active{color:var(--ink);font-weight:600;border-bottom-color:var(--signal)}
+.pill-dot{width:6px;height:6px;border-radius:50%;flex:none}
+.pill-dot.P1{background:var(--p1)}
+.pill-dot.P2{background:var(--p2)}
+.pill-dot.P3{background:var(--p3)}
+.pill-count{font-family:var(--font-mono);font-size:11.5px;color:var(--text-muted)}
+.pill.active .pill-count{color:var(--text-secondary)}
+
+/* Queue list */
+.call-list{display:flex;flex-direction:column}
+.empty{padding:44px 24px;text-align:center;color:var(--text-muted);font-size:14.5px}
+.call-card{padding:18px 24px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:10px;background:var(--white);transition:background-color 120ms var(--ease)}
+.call-card:last-child{border-bottom:0}
+.call-card:hover{background:#FCFDFE}
+.call-card.is-urgent{box-shadow:inset 3px 0 0 var(--p1)}
+
+.call-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px}
+.call-title-group{display:flex;flex-wrap:wrap;align-items:center;gap:10px;min-width:0}
+.call-business{font-size:16px;font-weight:600;letter-spacing:-.015em;color:var(--ink)}
 .call-badges{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.badge{display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;letter-spacing:.03em;padding:5px 10px;border-radius:var(--radius-sm);white-space:nowrap;font-variant-numeric:tabular-nums;border:1px solid transparent}
-.badge.P1{background:var(--red-wash);color:var(--red);border-color:rgba(180,35,24,.2)}
-.badge.P2{background:var(--amber-wash);color:var(--amber-ink);border-color:rgba(154,91,0,.2)}
-.badge.P3{background:var(--emerald-wash);color:var(--emerald);border-color:rgba(19,89,78,.2)}
-.badge.unrated{background:var(--paper-alt);color:var(--muted);border-color:var(--hairline-strong)}
-.outcome-chip{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;letter-spacing:.02em;padding:5px 11px 5px 9px;border-radius:999px;border:1px solid var(--hairline-strong);background:var(--paper);color:var(--ink);white-space:nowrap}
-.outcome-chip::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex:none;opacity:.85}
-.outcome-chip.outcome-estimate-window-requested{background:var(--signal-wash);border-color:rgba(232,163,23,.5);color:var(--signal-deep)}
-.outcome-chip.outcome-callback-requested{background:var(--emerald-wash);border-color:rgba(19,89,78,.25);color:var(--emerald)}
-.outcome-chip.outcome-priority-follow-up{background:var(--red-wash);border-color:rgba(180,35,24,.25);color:var(--red)}
-.outcome-chip.outcome-info-only{background:var(--paper-alt);color:var(--muted)}
-.call-summary{font-size:15.5px;line-height:1.55;color:var(--ink)}
+.badge{display:inline-flex;align-items:center;font-family:var(--font-mono);font-size:11px;font-weight:600;letter-spacing:.02em;padding:4px 8px;border-radius:var(--radius-chip);white-space:nowrap}
+.badge.P1{background:var(--p1-bg);color:var(--p1-ink)}
+.badge.P2{background:var(--p2-bg);color:var(--p2-ink)}
+.badge.P3{background:var(--p3-bg);color:var(--p3)}
+.badge.unrated{background:var(--surface-subtle);color:var(--text-muted)}
+
+.outcome-chip{display:inline-flex;align-items:center;font-size:12px;font-weight:600;padding:4px 8px;border-radius:var(--radius-chip);background:var(--surface-subtle);color:var(--ink);white-space:nowrap}
+.outcome-chip.outcome-estimate-window-requested{background:var(--signal-tint);color:var(--signal-ink)}
+.outcome-chip.outcome-priority-follow-up{background:var(--p1-bg);color:var(--p1-ink)}
+.outcome-chip.outcome-callback-requested{background:var(--p3-bg);color:var(--ink)}
+.outcome-chip.outcome-info-only{background:var(--surface-subtle);color:var(--text-secondary)}
+
+.call-summary{font-size:14.5px;line-height:1.55;color:var(--text-primary);max-width:86ch}
 .call-chips{display:flex;flex-wrap:wrap;gap:6px}
-.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;line-height:1.2;padding:5px 9px;border-radius:var(--radius-sm);border:1px solid var(--hairline);background:var(--paper);color:var(--ink);font-variant-numeric:tabular-nums}
-.chip-signal{background:var(--signal-wash);border-color:rgba(232,163,23,.45);color:var(--signal-deep)}
-.chip-emerald{background:var(--emerald-wash);border-color:rgba(19,89,78,.22);color:var(--emerald)}
-.chip-muted{background:var(--paper-alt);color:var(--muted)}
-.call-meta{list-style:none;margin:2px 0 0;padding:12px 0 0;border-top:1px solid var(--hairline);display:flex;flex-wrap:wrap;gap:8px 22px}
-.meta-item{display:flex;flex-direction:column;gap:1px;min-width:0}
-.meta-k{font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted-soft)}
-.meta-v{font-size:13.5px;font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.call-details{margin-top:2px;font-size:13.5px;color:var(--muted)}
-.call-details summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:7px;font-weight:600;font-size:13px;color:var(--ink);padding:6px 0;width:fit-content}
+.chip{display:inline-flex;align-items:center;font-size:12px;font-weight:500;padding:4px 8px;border-radius:var(--radius-chip);border:1px solid var(--border);background:var(--canvas);color:var(--text-primary)}
+.chip-signal{background:var(--signal-tint);border-color:rgba(5,150,105,.22);color:var(--signal-ink)}
+.chip-muted{background:var(--surface-subtle);color:var(--text-secondary)}
+
+.call-meta{list-style:none;margin:2px 0 0;padding:10px 0 0;border-top:1px solid var(--border);display:flex;flex-wrap:wrap;gap:8px 24px}
+.meta-item{display:flex;flex-direction:column;gap:2px;min-width:0}
+.meta-k{font-size:11px;font-weight:500;color:var(--text-muted)}
+.meta-v{font-family:var(--font-mono);font-size:12.5px;font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+
+/* Expandable intake drawer */
+.call-details{margin-top:2px}
+.call-details summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--signal-hover);padding:4px 0;width:fit-content}
 .call-details summary::-webkit-details-marker{display:none}
-.call-details summary::before{content:"";width:0;height:0;border-left:5px solid var(--signal-deep);border-top:4px solid transparent;border-bottom:4px solid transparent;transition:transform .15s ease}
+.call-details summary::before{content:"";width:0;height:0;border-left:5px solid currentColor;border-top:4px solid transparent;border-bottom:4px solid transparent;transition:transform 180ms var(--ease)}
 .call-details[open] summary::before{transform:rotate(90deg)}
-.call-details summary:hover{color:var(--signal-deep)}
-.detail-list{display:grid;grid-template-columns:minmax(130px,190px) minmax(0,1fr);gap:4px 14px;margin:8px 0 0;padding:12px 14px;background:var(--paper);border:1px solid var(--hairline);border-radius:8px;font-size:13px}
-.detail-list dt{color:var(--muted);font-weight:500}
-.detail-list dd{margin:0;color:var(--ink);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.call-details summary:hover{color:var(--signal-ink)}
+.detail-list{display:grid;grid-template-columns:minmax(150px,210px) minmax(0,1fr);gap:6px 16px;margin:10px 0 0;padding:14px 16px;background:var(--canvas);border:1px solid var(--border);border-radius:var(--radius-control);font-size:13px}
+.detail-list dt{color:var(--text-secondary);font-weight:500}
+.detail-list dd{margin:0;color:var(--ink);font-family:var(--font-mono);font-size:12.5px;overflow-wrap:anywhere}
 
-/* Telemetry drawer */
-.telemetry{margin-top:24px;background:var(--surface);border:1px solid var(--hairline);border-radius:var(--radius-md);padding:0 22px}
-.telemetry summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 0;font-family:var(--font-display);font-weight:700;font-size:16px;color:var(--ink)}
+/* Telemetry disclosure */
+.telemetry{margin-top:24px;background:var(--white);border:1px solid var(--border);border-radius:var(--radius-panel);padding:0 24px}
+.telemetry summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 0;font-size:14.5px;font-weight:600;color:var(--ink)}
 .telemetry summary::-webkit-details-marker{display:none}
-.telemetry summary::after{content:"";flex:none;width:12px;height:12px;margin-right:6px;color:var(--muted);background:linear-gradient(currentColor,currentColor) center/12px 2px no-repeat,linear-gradient(currentColor,currentColor) center/2px 12px no-repeat}
+.telemetry summary::after{content:"";flex:none;width:12px;height:12px;color:var(--text-muted);background:linear-gradient(currentColor,currentColor) center/12px 2px no-repeat,linear-gradient(currentColor,currentColor) center/2px 12px no-repeat}
 .telemetry[open] summary::after{background:linear-gradient(currentColor,currentColor) center/12px 2px no-repeat}
-.telemetry-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;padding:16px 0 20px;border-top:1px solid var(--hairline)}
-.tele-item{display:flex;justify-content:space-between;gap:12px;align-items:baseline;background:var(--paper);border:1px solid var(--hairline);border-radius:8px;padding:10px 14px;font-size:13.5px}
-.tele-k{color:var(--muted)}
-.tele-v{font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.telemetry-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;padding:16px 0 20px;border-top:1px solid var(--border)}
+.tele-item{display:flex;justify-content:space-between;gap:12px;align-items:baseline;background:var(--canvas);border:1px solid var(--border);border-radius:var(--radius-control);padding:10px 14px;font-size:13px}
+.tele-k{color:var(--text-secondary)}
+.tele-v{font-family:var(--font-mono);font-weight:600;color:var(--ink)}
 
-/* Footer: mirrors the public site footer */
-.site-footer{border-top:1px solid var(--hairline-strong);padding:28px 0 36px;background:var(--paper)}
-.footer-inner{max-width:1200px;margin:0 auto;padding:0 28px;display:flex;flex-wrap:wrap;align-items:center;gap:12px 28px;font-size:14px;color:var(--muted)}
-.footer-brand{display:inline-flex;align-items:center;gap:10px;font-family:var(--font-display);font-weight:700;color:var(--ink);margin-right:auto}
-.footer-note{font-size:13px;color:var(--muted-soft)}
+/* Discreet footer */
+.site-footer{border-top:1px solid var(--border);padding:20px 0;background:var(--white);margin-top:auto}
+.footer-inner{max-width:var(--console-width);margin:0 auto;padding:0 clamp(20px,3vw,40px);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 24px;font-size:13px;color:var(--text-muted)}
+.footer-brand{display:inline-flex;align-items:center;gap:8px;font-weight:600;color:var(--ink)}
 
-@media (max-width:1020px){
-  .kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width:1199px){
+  .kpi-strip{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .kpi:nth-child(4){border-left:0}
+  .kpi:nth-child(n+4){border-top:1px solid var(--border)}
 }
 @media (max-width:768px){
-  .topbar{top:10px;margin-top:14px;padding:0 20px}
-  .topbar-inner{height:auto;padding:9px 10px 9px 14px;gap:6px 10px}
-  .brand{flex:1 1 auto}
+  .lock-grid{grid-template-columns:1fr;gap:28px}
+  .lock-divider{display:none}
   .brand-sep,.brand-sub{display:none}
-  .topbar-inner>.live-pill{order:2;margin-left:auto}
-  .topbar-actions{order:3;flex:1 1 100%;justify-content:flex-start;gap:4px;padding-top:6px;border-top:1px solid var(--hairline)}
-  .topbar .btn-small{min-height:40px;padding:8px 12px}
-  .wrap{padding:0 20px 48px}
-  .head-status{white-space:normal}
-  .filter-pills{flex-wrap:nowrap;gap:6px;width:100%}
-  .pill{flex:1 1 auto;padding:8px 8px;font-size:13px;white-space:nowrap}
-  .call-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
-  .meta-item:nth-child(1),.meta-item:nth-child(2),.meta-item:nth-child(5){grid-column:1 / -1}
-  .page-head{padding:22px 0 16px}
-  .page-head h1{font-size:clamp(28px,8.4vw,36px)}
-  .page-head p{font-size:14.5px}
-  .kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0 20px}
-  .kpi{min-height:0;padding:13px 13px 12px;border-radius:var(--radius-md)}
-  .kpi-label{font-size:10px;letter-spacing:.09em;line-height:1.3}
-  .kpi-value{font-size:28px}
-  .kpi-rate-pill{font-size:11px;padding:4px 7px}
-  .kpi-sub{font-size:12px;margin-top:6px}
-  .kpi-figure{gap:4px 7px}
-  .health-pill{font-size:16px;padding:6px 10px}
-  .queue{padding:18px 14px;border-radius:var(--radius-md)}
-  .queue-head h2{font-size:24px}
-  .queue-tools input[type="search"]{flex:1 1 100%;max-width:none}
-  .call-card{padding:15px 14px}
-  .call-business{font-size:18px}
-  .call-meta{gap:10px 16px}
-  .detail-list{grid-template-columns:minmax(0,1fr);gap:2px}
+  .topbar-right{width:100%;padding-top:8px;border-top:1px solid var(--border)}
+  .queue-head{padding:16px 16px 0}
+  .search-wrap{flex:1 1 100%;min-width:0}
+  .filter-bar{padding:8px 16px 0;gap:4px 16px;flex-wrap:nowrap;overflow-x:auto}
+  .call-card{padding:16px}
+  .detail-list{grid-template-columns:1fr;gap:2px}
   .detail-list dd{margin-bottom:8px}
-  .telemetry{padding:0 14px}
-  .pill{min-height:44px}
-  .switch{min-height:44px}
-  .lock-card{padding:30px 22px 26px}
-  .footer-inner{padding:0 20px}
+  .telemetry{padding:0 16px}
+}
+@media (max-width:639px){
+  .kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpi:nth-child(4){border-left:1px solid var(--border)}
+  .kpi:nth-child(odd){border-left:0}
+  .kpi:nth-child(n+3){border-top:1px solid var(--border)}
+  .kpi{padding:14px}
+  .kpi-value{font-size:22px}
 }
 @media (pointer:coarse){
-  .btn-small,.topbar .btn-small,.pill,.call-details summary,.telemetry summary{min-height:44px}
+  .btn,.btn-small,.pill,.switch,.call-details summary,.telemetry summary{min-height:44px}
 }
 @media (prefers-reduced-motion:reduce){
   *{transition:none!important;animation:none!important}
@@ -256,65 +260,104 @@ button{cursor:pointer}
 </head>
 <body>
 
-<main id="lockView" class="lock">
-  <section class="lock-card" aria-labelledby="lockTitle">
-    <div class="lock-brand"><span class="brand-mark" aria-hidden="true"></span><span class="lock-name">Speed to Lead</span></div>
-    <h1 id="lockTitle">Live call desk</h1>
-    <p class="lock-lede">Every inbound call answered in under a second, day or night.</p>
-    <form id="lockForm">
-      <label for="secretInput">Dashboard password</label>
-      <input id="secretInput" type="password" autocomplete="off" required placeholder="Enter password">
-      <button class="btn btn-primary" type="submit">Unlock dashboard</button>
-    </form>
-    <p class="hint">Enter the dashboard password to load recent calls.</p>
-    <p id="lockStatus" class="status" role="status"></p>
-  </section>
-</main>
+<div id="lockView" class="lock-shell">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <svg class="brand-svg" xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <g id="signal-mark">
+            <rect width="32" height="32" rx="7" fill="#090D16"/>
+            <path fill="#FFFFFF" d="M4 14H8V18H4ZM10 10H14V22H10ZM16 6H20V26H16Z"/>
+            <path fill="#059669" d="M22 8L30 16L22 24V18L24 16L22 14Z"/>
+          </g>
+        </svg>
+        <span class="brand-name">Speed to Lead</span>
+      </div>
+      <span class="brand-sub">Operator access</span>
+    </div>
+  </header>
+  <main class="lock-main">
+    <div class="lock-grid">
+      <section class="lock-intro" aria-labelledby="lockTitle">
+        <span class="lock-kicker">Speed to Lead · Tampa Bay</span>
+        <h1 id="lockTitle">Call intake</h1>
+        <p>Sign in to review calls, prioritize urgent jobs, and follow up with homeowners.</p>
+      </section>
+      <div class="lock-divider" aria-hidden="true"></div>
+      <section class="lock-form-col" aria-labelledby="signInHeading">
+        <h2 id="signInHeading">Operator sign-in</h2>
+        <form id="lockForm" class="lock-form">
+          <div class="field">
+            <label for="secretInput">Dashboard password</label>
+            <input id="secretInput" type="password" autocomplete="off" required placeholder="Enter password">
+          </div>
+          <button class="btn btn-primary" type="submit">Sign in</button>
+        </form>
+        <p class="hint">Enter the dashboard password to load recent calls.</p>
+        <p id="lockStatus" class="status" role="status"></p>
+      </section>
+    </div>
+  </main>
+</div>
 
 <div id="appView" hidden>
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">Speed to Lead</span><span class="brand-sep" aria-hidden="true"></span><span class="brand-sub">Live call desk</span></div>
-      <span id="livePill" class="live-pill"><span class="live-dot" aria-hidden="true"></span><span id="liveText">Live</span></span>
-      <div class="topbar-actions">
+      <div class="brand">
+        <svg class="brand-svg" xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <rect width="32" height="32" rx="7" fill="#090D16"/>
+          <path fill="#FFFFFF" d="M4 14H8V18H4ZM10 10H14V22H10ZM16 6H20V26H16Z"/>
+          <path fill="#059669" d="M22 8L30 16L22 24V18L24 16L22 14Z"/>
+        </svg>
+        <span class="brand-name">Speed to Lead</span>
+        <span class="brand-sep" aria-hidden="true"></span>
+        <span class="brand-sub">Call intake</span>
+      </div>
+      <div class="topbar-right">
+        <span id="livePill" class="live-pill"><span class="live-dot" aria-hidden="true"></span><span id="liveText">Live</span></span>
         <label class="switch"><input type="checkbox" id="autoToggle"><span class="switch-track" aria-hidden="true"></span>Auto-refresh</label>
         <button id="refreshBtn" class="btn btn-secondary btn-small" type="button">Refresh</button>
         <button id="signOutBtn" class="btn btn-ghost btn-small" type="button">Sign out</button>
       </div>
     </div>
   </header>
+
   <main class="wrap">
     <div class="page-head">
       <div>
-        <p class="eyebrow">OPERATIONS</p>
-        <h1>Call intake &amp; conversion desk</h1>
-        <p>Urgent emergencies first. Every card is a real answered call, with the requested estimate window and price-question handling captured after hang-up.</p>
+        <h1>Call intake</h1>
+        <p>Prioritize callbacks and review what each homeowner needs. Every estimate window is a request awaiting team confirmation.</p>
       </div>
       <p id="appStatus" class="status head-status" role="status"></p>
     </div>
-    <section id="kpis" class="kpi-strip" aria-label="Executive summary"></section>
+
+    <section id="kpis" class="kpi-strip" aria-label="Operational metrics"></section>
+
     <section class="queue" aria-labelledby="queueTitle">
       <div class="queue-head">
-        <div>
-          <h2 id="queueTitle">Prioritized callback queue</h2>
-          <p class="queue-sub">Sorted by urgency, then newest first. Outcome chips show what the caller asked for; every window is a request, never a confirmed booking.</p>
+        <div class="queue-title-row">
+          <h2 id="queueTitle">Callback queue</h2>
+          <span id="queueCount" class="queue-count">0</span>
+        </div>
+        <div class="search-wrap">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="search" type="search" placeholder="Search name, phone, or issue" aria-label="Search calls">
         </div>
       </div>
-      <div class="queue-tools">
-        <div id="filters" class="filter-pills" role="group" aria-label="Filter by urgency"></div>
-        <input id="search" type="search" placeholder="Search caller, business, issue" aria-label="Search calls">
-      </div>
+      <div id="filters" class="filter-bar" role="group" aria-label="Filter by urgency"></div>
       <div id="calls" class="call-list"></div>
     </section>
+
     <details id="telemetry" class="telemetry">
-      <summary>System health &amp; telemetry</summary>
+      <summary>System health and telemetry</summary>
       <div id="telemetryBody" class="telemetry-grid"></div>
     </details>
   </main>
+
   <footer class="site-footer">
     <div class="footer-inner">
-      <p class="footer-brand"><span class="brand-mark" aria-hidden="true"></span>Speed to Lead</p>
-      <p class="footer-note">Read-only operations view · every estimate window is a request, never a booking.</p>
+      <p class="footer-brand">Speed to Lead</p>
+      <p>Read-only operations view · Requested windows require team confirmation.</p>
     </div>
   </footer>
 </div>
@@ -322,7 +365,7 @@ button{cursor:pointer}
 <script>
 const $ = id => document.getElementById(id);
 const lockView = $('lockView'), appView = $('appView'), lockStatus = $('lockStatus'), appStatus = $('appStatus');
-const kpis = $('kpis'), filters = $('filters'), callsEl = $('calls'), telemetryBody = $('telemetryBody');
+const kpis = $('kpis'), filters = $('filters'), callsEl = $('calls'), telemetryBody = $('telemetryBody'), queueCount = $('queueCount');
 const secretInput = $('secretInput'), autoToggle = $('autoToggle'), livePill = $('livePill'), liveText = $('liveText'), search = $('search');
 
 // Every node is built with createElement + textContent so server data is never parsed as HTML.
@@ -334,7 +377,7 @@ const el = (tag, cls, text) => {
 };
 
 const TIERS = ['P1', 'P2', 'P3'];
-const TIER_LABEL = { P1: 'P1 Urgent', P2: 'P2 Same-day', P3: 'P3 Routine' };
+const TIER_LABEL = { P1: 'P1 Urgent', P2: 'P2 Soon', P3: 'P3 Routine' };
 const OUTCOME_LABEL = {
   estimate_window_requested: 'Estimate window requested',
   callback_requested: 'Callback requested',
@@ -363,8 +406,8 @@ const KEY_LABEL = {
 const FILTERS = [
   { key: 'all', label: 'All' },
   { key: 'P1', label: 'P1 Urgent' },
-  { key: 'P2', label: 'P2' },
-  { key: 'P3', label: 'P3' },
+  { key: 'P2', label: 'P2 Soon' },
+  { key: 'P3', label: 'P3 Routine' },
 ];
 const SHOWN_FIELDS = ['callSid', 'status', 'createdAt', 'caller', 'businessName', 'urgencyRating', 'summary', 'turnCount', 'avgLatencyMs'];
 
@@ -403,7 +446,7 @@ function renderKpis() {
     : latencyRows.length ? Math.round(latencyRows.reduce((s, r) => s + r.avgLatencyMs, 0) / latencyRows.length) : null;
   const speedSub = avgMs == null
     ? 'No answered turns yet'
-    : (avgMs < 1000 ? 'Sub-second replies' : 'Average per voice turn') + ' · P95 ' + metrics.p95LatencyMs + ' ms';
+    : 'P95 ' + metrics.p95LatencyMs + ' ms across turns';
 
   const estCount = typeof metrics.estimateWindowsRequested === 'number'
     ? metrics.estimateWindowsRequested
@@ -418,27 +461,24 @@ function renderKpis() {
     ? metrics.priceQuestionRatePct
     : pct(priceCount, rows.length);
 
-  const estSub = el('span', 'kpi-sub', 'Requested window echoed back, never booked');
-  const priceSub = el('span', 'kpi-sub', 'Transparent on-site estimate pivot');
-
   let healthLabel, healthClass, healthSub;
   if (metrics.recentErrors > 0) {
     healthLabel = 'Degraded'; healthClass = 'warn';
-    healthSub = metrics.recentErrors + ' error' + (metrics.recentErrors === 1 ? '' : 's') + ' in the past hour · failover active';
+    healthSub = metrics.recentErrors + ' error' + (metrics.recentErrors === 1 ? '' : 's') + ' past hour · failover active';
   } else if (metrics.turnCount > 0) {
     healthLabel = 'Operational'; healthClass = 'ok';
-    healthSub = 'Zero-drop failover · ' + metrics.cerebrasCount + ' primary / ' + metrics.geminiCount + ' fallback turns';
+    healthSub = metrics.cerebrasCount + ' primary / ' + metrics.geminiCount + ' fallback turns';
   } else {
     healthLabel = 'Standby'; healthClass = 'standby';
-    healthSub = 'Dual-provider failover armed · waiting for the first call';
+    healthSub = 'Failover armed · waiting for calls';
   }
 
   kpis.replaceChildren(
-    kpiCard('Calls answered 24/7', String(metrics.totalCalls), metrics.completedCalls + ' completed · latest 100 shown', ''),
-    kpiCard('Urgent emergencies flagged', String(p1Count), p1Count ? 'Sorted to the top of the queue' : 'No P1 emergencies in the latest calls', p1Count > 0 ? 'accent' : ''),
-    kpiCard('Estimate windows requested', String(estCount), estSub, 'signal', estRate + '% of calls'),
-    kpiCard('Price questions handled', String(priceCount), priceSub, '', priceRate + '% of calls'),
-    kpiCard('Avg AI response speed', avgMs == null ? '—' : avgMs + ' ms', speedSub, ''),
+    kpiCard('Calls answered 24/7', String(metrics.totalCalls), metrics.completedCalls + ' completed · latest 100', ''),
+    kpiCard('Urgent emergencies flagged', String(p1Count), p1Count ? 'Pinned to top of queue' : 'No P1 calls in queue', p1Count > 0 ? 'accent' : ''),
+    kpiCard('Estimate windows requested', String(estCount), 'Requested · awaiting confirmation', '', estRate + '%'),
+    kpiCard('Price questions handled', String(priceCount), 'On-site estimate pivot', '', priceRate + '%'),
+    kpiCard('Avg AI response speed', avgMs == null ? '--' : avgMs + ' ms', speedSub, ''),
   );
 
   const healthCard = el('article', 'kpi');
@@ -454,9 +494,11 @@ function renderFilters() {
   filters.replaceChildren();
   for (const f of FILTERS) {
     const active = filter === f.key;
-    const btn = el('button', 'pill' + (active ? ' active' : ''), f.label + ' (' + counts[f.key] + ')');
+    const btn = el('button', 'pill' + (active ? ' active' : ''));
     btn.type = 'button';
     btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    if (f.key !== 'all') btn.append(el('span', 'pill-dot ' + f.key));
+    btn.append(el('span', '', f.label), el('span', 'pill-count', String(counts[f.key])));
     btn.addEventListener('click', () => { filter = f.key; renderFilters(); renderCalls(); });
     filters.append(btn);
   }
@@ -478,10 +520,15 @@ function callChip(label, variant) {
 function callCard(row) {
   const card = el('article', 'call-card' + (row.urgencyRating === 'P1' ? ' is-urgent' : ''));
   const head = el('div', 'call-head');
-  head.append(el('h3', 'call-business', row.businessName || 'Walk-up caller'));
-  const badges = el('div', 'call-badges');
+  const titleGroup = el('div', 'call-title-group');
   const rated = TIERS.includes(row.urgencyRating);
-  badges.append(el('span', 'badge ' + (rated ? row.urgencyRating : 'unrated'), rated ? TIER_LABEL[row.urgencyRating] : 'Unrated'));
+  titleGroup.append(
+    el('span', 'badge ' + (rated ? row.urgencyRating : 'unrated'), rated ? TIER_LABEL[row.urgencyRating] : 'Unrated'),
+    el('h3', 'call-business', row.businessName || 'Walk-up caller'),
+  );
+  head.append(titleGroup);
+
+  const badges = el('div', 'call-badges');
   if (outcomeLabel(row.outcome)) badges.append(el('span', outcomeClass(row.outcome), outcomeLabel(row.outcome)));
   head.append(badges);
   card.append(head);
@@ -489,16 +536,16 @@ function callCard(row) {
   card.append(el('p', 'call-summary', row.summary || 'No summary available yet.'));
 
   const chips = el('div', 'call-chips');
-  if (row.requestedWindow) chips.append(callChip('Requested window: ' + row.requestedWindow, 'chip-signal'));
+  if (row.requestedWindow) chips.append(callChip('Requested window: ' + row.requestedWindow + ' (awaiting confirmation)', 'chip-signal'));
   if (row.priceAsked === true) {
-    chips.append(callChip(row.feeAcknowledged === true ? 'Price asked · fee question handled' : 'Price asked', row.feeAcknowledged === true ? 'chip-emerald' : 'chip-signal'));
+    chips.append(callChip(row.feeAcknowledged === true ? 'Price asked · on-site estimate pivot' : 'Price asked', 'chip-muted'));
   } else if (row.feeAcknowledged === true) {
-    chips.append(callChip('Fee question acknowledged', 'chip-emerald'));
+    chips.append(callChip('Fee question acknowledged', 'chip-muted'));
   }
-  if (row.addressProvided === true) chips.append(callChip('Address provided', 'chip-emerald'));
-  if (row.serviceAddress) chips.append(callChip('Service address: ' + row.serviceAddress, ''));
+  if (row.addressProvided === true) chips.append(callChip('Address provided', 'chip-signal'));
+  if (row.serviceAddress) chips.append(callChip('Location: ' + row.serviceAddress, ''));
   if (row.zipCode) chips.append(callChip('ZIP ' + row.zipCode, ''));
-  if (row.isHomeownerOrAuthorized === true) chips.append(callChip('Homeowner / authorized', 'chip-emerald'));
+  if (row.isHomeownerOrAuthorized === true) chips.append(callChip('Homeowner verified', 'chip-signal'));
   if (row.isHomeownerOrAuthorized === false) chips.append(callChip('Decision-maker not confirmed', 'chip-muted'));
   if (chips.childNodes.length) card.append(chips);
 
@@ -509,18 +556,18 @@ function callCard(row) {
     return li;
   };
   meta.append(
-    metaItem('Received', new Date(row.createdAt).toLocaleString()),
+    metaItem('Received', new Date(row.createdAt).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })),
     metaItem('Caller', row.caller || 'Withheld'),
     metaItem('Turns', String(row.turnCount || 0)),
     metaItem('Response', (row.avgLatencyMs != null ? row.avgLatencyMs : 0) + ' ms avg'),
-    metaItem('Status', row.status || '—'),
+    metaItem('Status', row.status || '--'),
   );
   card.append(meta);
 
   const extras = Object.entries(row).filter(([k, v]) => !SHOWN_FIELDS.includes(k) && v != null && v !== '');
   if (extras.length) {
     const details = el('details', 'call-details');
-    details.append(el('summary', '', 'Call details'));
+    details.append(el('summary', '', 'Intake details'));
     const dl = el('dl', 'detail-list');
     for (const [k, v] of extras) {
       const shown = k === 'outcome' ? (OUTCOME_LABEL[v] || formatValue(v)) : formatValue(v);
@@ -537,8 +584,9 @@ function renderCalls() {
   const visible = rows
     .filter(r => (filter === 'all' || r.urgencyRating === filter) && matchesQuery(r))
     .sort((a, b) => tierRank(a) - tierRank(b) || b.createdAt - a.createdAt);
+  if (queueCount) queueCount.textContent = String(visible.length);
   if (!visible.length) {
-    callsEl.append(el('p', 'empty', rows.length ? 'No calls match this filter or search.' : 'No calls yet. The first answered call will appear here.'));
+    callsEl.append(el('p', 'empty', rows.length ? 'No calls match these filters.' : 'No calls yet. New intake records will appear here.'));
     return;
   }
   for (const row of visible) callsEl.append(callCard(row));
@@ -581,6 +629,7 @@ function renderAll() {
 function setLive(ok) {
   livePill.classList.toggle('offline', !ok);
   liveText.textContent = ok ? 'Live' : 'Reconnecting';
+  appStatus.classList.toggle('is-stale', !ok);
 }
 
 async function getJson(path) {
@@ -591,7 +640,7 @@ async function getJson(path) {
 
 async function load(quiet) {
   const id = ++revision;
-  if (!quiet) appStatus.textContent = 'Loading recent calls…';
+  if (!quiet) appStatus.textContent = 'Refreshing...';
   try {
     const [m, data] = await Promise.all([getJson('metrics'), getJson('calls')]);
     if (id !== revision) return;
@@ -601,17 +650,20 @@ async function load(quiet) {
     lockView.hidden = true;
     appView.hidden = false;
     lockStatus.textContent = '';
+    lockStatus.classList.remove('is-error');
     setLive(true);
-    appStatus.textContent = rows.length + ' recent call' + (rows.length === 1 ? '' : 's') + ' · updated ' + new Date().toLocaleTimeString();
+    const updated = new Date().toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit', second: '2-digit' });
+    appStatus.textContent = 'Updated ' + updated + ' ET';
     renderAll();
   } catch {
     if (id !== revision) return;
     if (appView.hidden) {
       secret = '';
       lockStatus.textContent = 'Unable to load calls. Check the dashboard password and try again.';
+      lockStatus.classList.add('is-error');
     } else {
       setLive(false);
-      appStatus.textContent = 'Unable to reach the server. Retrying on the next refresh.';
+      appStatus.textContent = 'Stale data · unable to reach server';
     }
   }
 }
@@ -637,17 +689,24 @@ function signOut() {
   telemetryBody.replaceChildren();
   secretInput.value = '';
   appStatus.textContent = '';
+  appStatus.classList.remove('is-stale');
   appView.hidden = true;
   lockView.hidden = false;
+  lockStatus.classList.remove('is-error');
   lockStatus.textContent = 'Signed out.';
 }
 
 $('lockForm').addEventListener('submit', event => {
   event.preventDefault();
   const key = secretInput.value;
-  if (!key.trim()) { lockStatus.textContent = 'Enter the dashboard password to load recent calls.'; return; }
+  if (!key.trim()) {
+    lockStatus.textContent = 'Enter the dashboard password to load recent calls.';
+    lockStatus.classList.add('is-error');
+    return;
+  }
   secret = key;
-  lockStatus.textContent = 'Unlocking…';
+  lockStatus.classList.remove('is-error');
+  lockStatus.textContent = 'Signing in...';
   load(false);
 });
 
