@@ -33,10 +33,17 @@ async function startCall(input: { to: string; businessSlug?: string; archetype?:
   return { callSid: call.sid, leadId };
 }
 
-// /api/trigger-call places a real call, so it needs X-Trigger-Secret matching STLV_TRIGGER_SECRET.
-// Both sides are SHA-256 hashed first so timingSafeEqual always compares equal-length buffers.
-// With STLV_TRIGGER_SECRET unset or empty the route refuses every request.
+// Secret checks. Both sides are SHA-256 hashed first so timingSafeEqual always compares
+// equal-length buffers, and empty or whitespace-only values on either side never match:
+// an unset or blank configured secret can never authorize anything, and a blank header
+// value can never unlock a real one.
 const sha256 = (value: string) => createHash("sha256").update(value, "utf8").digest();
+const secretMatches = (expected: string | undefined, given: string | undefined) =>
+  !!expected?.trim() && !!given?.trim() && timingSafeEqual(sha256(given!), sha256(expected!));
+
+// /api/trigger-call places a real call, so it needs X-Trigger-Secret matching STLV_TRIGGER_SECRET
+// ONLY. The optional read-only STLV_DASHBOARD_PASSWORD never authorizes placing a call.
+// With STLV_TRIGGER_SECRET unset or empty the route refuses every request.
 const requireTriggerSecret: RequestHandler = (req, res, next) => {
   res.set("Cache-Control", "no-store");
   const expected = process.env.STLV_TRIGGER_SECRET;
@@ -45,16 +52,32 @@ const requireTriggerSecret: RequestHandler = (req, res, next) => {
     return res.status(503).json({ error: "Trigger endpoint is disabled" });
   }
   const given = req.header("X-Trigger-Secret");
-  if (!given) return res.status(401).json({ error: "Missing X-Trigger-Secret" });
-  if (!timingSafeEqual(sha256(given), sha256(expected))) {
+  if (!given?.trim()) return res.status(401).json({ error: "Missing X-Trigger-Secret" });
+  if (!secretMatches(expected, given)) {
     console.warn("Rejected operator request with a wrong X-Trigger-Secret");
-    return res.status(403).json({ error: "Invalid trigger secret" });
+    return res.status(401).json({ error: "Invalid trigger secret" });
   }
   next();
 };
 
-router.get("/metrics", requireTriggerSecret, async (_req, res) => res.json(metrics(await recentCalls())));
-router.get("/calls", requireTriggerSecret, async (_req, res) => res.json((await recentCalls()).map(callMetadata)));
+// Read-only dashboard endpoints (GET /api/metrics, GET /api/calls) accept either
+// STLV_TRIGGER_SECRET or the optional STLV_DASHBOARD_PASSWORD, so a demo viewer can see
+// the live dashboard without being able to place calls. If neither secret is configured,
+// or the header is missing or wrong, the answer is 401.
+const requireDashboardSecret: RequestHandler = (req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  const given = req.header("X-Trigger-Secret");
+  const authorized = [process.env.STLV_TRIGGER_SECRET, process.env.STLV_DASHBOARD_PASSWORD]
+    .some(expected => secretMatches(expected, given));
+  if (!authorized) {
+    console.warn("Rejected dashboard request without a valid secret");
+    return res.status(401).json({ error: "Valid X-Trigger-Secret required" });
+  }
+  next();
+};
+
+router.get("/metrics", requireDashboardSecret, async (_req, res) => res.json(metrics(await recentCalls())));
+router.get("/calls", requireDashboardSecret, async (_req, res) => res.json((await recentCalls()).map(callMetadata)));
 
 // Public, anonymous aggregate counters for the static site. Only these seven fields leave the server:
 // no phone numbers, transcripts, caller IDs, call SIDs or business names.

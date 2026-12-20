@@ -214,16 +214,62 @@ test("dashboard loads without data and protects both operator endpoints", async 
   const html = await (await server.get("/dashboard")).text();
   assert.match(html, /type="password"/);
   assert.match(html, /sessionStorage/);
-  assert.doesNotMatch(html, /localStorage|innerHTML|STLV_TRIGGER_SECRET/);
+  assert.match(html, /Dashboard password/);
+  assert.match(html, /Enter the dashboard password to load recent calls\./);
+  // Safe DOM only: no HTML-string sinks anywhere in the dashboard.
+  assert.doesNotMatch(html, /localStorage|innerHTML|outerHTML|insertAdjacentHTML|STLV_TRIGGER_SECRET/);
   for (const route of ["/api/calls", "/api/metrics"]) {
     assert.equal((await server.get(route)).status, 401);
-    assert.equal((await server.get(route, "bad")).status, 403);
+    assert.equal((await server.get(route, "bad")).status, 401);
     const res = await server.get(route, "s");
     assert.equal(res.status, 200);
     assert.equal(res.headers.get("cache-control"), "no-store");
   }
+  // With neither secret configured, read access is refused outright.
   const disabled = await startServer(t, { STLV_TRIGGER_SECRET: "" });
-  assert.equal((await disabled.get("/api/calls", "s")).status, 503);
+  assert.equal((await disabled.get("/api/calls", "s")).status, 401);
+  assert.equal((await disabled.get("/api/metrics", "s")).status, 401);
+});
+
+test("STLV_DASHBOARD_PASSWORD unlocks the read-only endpoints but never trigger-call", async t => {
+  const server = await startServer(t, { STLV_DASHBOARD_PASSWORD: "view-only-pass" });
+  // Read-only endpoints accept the dashboard password…
+  assert.equal((await server.get("/api/metrics", "view-only-pass")).status, 200);
+  assert.equal((await server.get("/api/calls", "view-only-pass")).status, 200);
+  assert.equal((await server.get("/api/calls", "view-only-pass")).headers.get("cache-control"), "no-store");
+  // …and the trigger secret continues to work for reads too.
+  assert.equal((await server.get("/api/metrics", "s")).status, 200);
+  assert.equal((await server.get("/api/calls", "s")).status, 200);
+  // The dashboard password must never authorize placing a real call.
+  const form = { to: "+18135550123", source: "demo_form", archetype: "roofing" };
+  assert.equal((await server.post("/api/trigger-call", form, { "X-Trigger-Secret": "view-only-pass" })).status, 401);
+  // Wrong or missing credentials are refused on all three endpoints.
+  for (const route of ["/api/metrics", "/api/calls"]) {
+    assert.equal((await server.get(route)).status, 401);
+    assert.equal((await server.get(route, "wrong-pass")).status, 401);
+  }
+  assert.equal((await server.post("/api/trigger-call", form, { "X-Trigger-Secret": "wrong-pass" })).status, 401);
+  assert.equal((await server.post("/api/trigger-call", form)).status, 401);
+  // The trigger secret still places a call (strictly gated on it alone).
+  assert.equal((await server.post("/api/trigger-call", form, { "X-Trigger-Secret": "s" })).status, 202);
+  // Nothing was ever placed without the trigger secret: exactly one Twilio call started.
+  await until(() => server.sent.filter(s => s.kind === "twilio").length === 1, "the authorized call");
+});
+
+test("an empty or blank STLV_DASHBOARD_PASSWORD never grants access", async t => {
+  for (const blank of ["", "   "]) {
+    const server = await startServer(t, { STLV_DASHBOARD_PASSWORD: blank });
+    for (const route of ["/api/metrics", "/api/calls"]) {
+      // A blank configured password matches nothing — not even itself…
+      assert.equal((await server.get(route, blank)).status, 401);
+      assert.equal((await server.get(route)).status, 401);
+      // …while the real trigger secret keeps working.
+      assert.equal((await server.get(route, "s")).status, 200);
+    }
+    const form = { to: "+18135550123", source: "demo_form", archetype: "roofing" };
+    assert.equal((await server.post("/api/trigger-call", form, { "X-Trigger-Secret": blank })).status, 401);
+    assert.ok(!server.sent.some(s => s.kind === "twilio"));
+  }
 });
 
 test("seeded walk-up, socket close and callback races produce one summary and masked metadata", async t => {

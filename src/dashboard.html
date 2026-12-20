@@ -2,60 +2,494 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Call review · Speed to Lead</title>
+<title>Live Call Desk · Speed to Lead</title>
 <style>
-*{box-sizing:border-box}body{margin:0 auto;max-width:1120px;padding:4vw;color:#192f34;background:#f4f6f5;font:16px/1.5 system-ui,sans-serif}
-header,form,#stats{display:flex;flex-wrap:wrap;align-items:center;gap:12px}header{justify-content:space-between}
-h1,h2,p{margin:0}h1{font-size:clamp(28px,4vw,44px);letter-spacing:-.04em}h2{font-size:21px;margin:32px 0 12px}
-input,button,article,section{border:1px solid #d5dfdc;border-radius:10px;padding:12px;background:white;font:inherit}
-input{width:min(230px,80vw)}button{cursor:pointer;background:#13594e;color:white}button+button{color:#13594e;background:white}
-#status,small,label{color:#526566;font-size:14px}#status{margin:12px 0 24px}section{flex:1 1 144px}strong{display:block;font-size:25px}
-article{margin:10px 0;padding:16px}article p{margin:8px 0}b{margin-right:8px}span{font-size:13px;font-weight:bold;padding:4px 8px;border-radius:6px;background:#d9ece6}
-.P1{background:#ffe0de;color:#8f1f19}.P2{background:#ffedc8;color:#704402}
-</style>
-<header><h1>Call review</h1>
-<form><label>Trigger secret<br><input type="password" autocomplete="off" required></label>
-<button>Refresh</button><button type="button" id="clear">Sign out</button></form></header>
-<p id="status" role="status">Enter the operator secret to load recent calls.</p>
-<div id="stats"></div><h2>Recent calls</h2><div id="calls"></div>
-<script>
-const input=document.querySelector('input'), statusLine=document.querySelector('#status'),
-  stats=document.querySelector('#stats'), calls=document.querySelector('#calls')
-const element=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el}
-function clearView(){stats.replaceChildren(); calls.replaceChildren(); sessionStorage.removeItem('trigger')}
-let revision=0
-document.querySelector('#clear').onclick=()=>{revision++;clearView();input.value='';statusLine.textContent='Signed out.'}
-async function refresh(event){
-  event?.preventDefault()
-  const key=input.value, id=++revision
-  clearView()
-  statusLine.textContent='Loading recent calls…'
-  async function get(path){
-    const res=await fetch('/api/'+path,{headers:{'X-Trigger-Secret':key},cache:'no-store'})
-    if(!res.ok) throw Error()
-    return res.json()
-  }
-  try{
-    const [m,rows]=await Promise.all([get('metrics'),get('calls')])
-    if(id!==revision)return
-    sessionStorage.setItem('trigger',key)
-    const rate=m.turnCount?Math.round(m.fallbackCount/m.turnCount*100):0
-    for(const [label,value] of [['Calls',m.totalCalls],['Completed',m.completedCalls],['Voice turns',m.turnCount],['Mean latency',m.avgLatencyMs+' ms'],['P95 latency',m.p95LatencyMs+' ms'],['Fallback',rate+'%']]){
-      const cell=element('section','');cell.append(element('small',label),element('strong',value));stats.append(cell)
-    }
-    statusLine.textContent='Latest 100 calls · '+m.lookupCacheHits+' cache hits · '+m.lookupCacheMisses+' misses · '+m.recentErrors+' errors in the past hour'
-    if(!rows.length)calls.append(element('p','No calls yet.'))
-    for(const row of rows){
-      const card=element('article',''),tier=element('span',row.urgencyRating||row.status)
-      tier.className=row.urgencyRating||''
-      card.append(element('b',row.businessName||'Walk-up demo'),tier,element('p',row.summary||'No summary available.'),
-        element('small',[new Date(row.createdAt).toLocaleString(),row.caller||'Withheld',row.status,(row.turnCount||0)+' turns',(row.avgLatencyMs||0)+' ms average'].join(' · ')))
-      calls.append(card)
-    }
-  }catch{if(id===revision){clearView();statusLine.textContent='Unable to load calls. Check the secret and try again.'}}
+:root{
+  --bg:#f7f3f0;
+  --bg-alt:#f0ebe5;
+  --surface:#ffffff;
+  --ink:#192f34;
+  --muted:#55606b;
+  --muted-soft:#6a757f;
+  --emerald:#13594e;
+  --emerald-deep:#0e463e;
+  --green:#34c759;
+  --hairline:rgba(25,47,52,.10);
+  --hairline-strong:rgba(25,47,52,.16);
+  --p1:#b42318;
+  --p1-bg:#fee4e2;
+  --p2:#9a5b00;
+  --p2-bg:#fef0c7;
+  --p3:#13594e;
+  --p3-bg:#ddf0ea;
+  --font-display:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,ui-sans-serif,system-ui,sans-serif;
+  --font-body:"Inter",-apple-system,BlinkMacSystemFont,"SF Pro Text",ui-sans-serif,system-ui,"Segoe UI",sans-serif;
 }
-document.querySelector('form').onsubmit=refresh
-input.value=sessionStorage.getItem('trigger')||''
-if(input.value)refresh()
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--font-body);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+h1,h2,h3{font-family:var(--font-display);margin:0;line-height:1.12;letter-spacing:-.022em}
+p{margin:0}
+button,input{font:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--emerald);outline-offset:3px;border-radius:6px}
+
+/* Buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:600;font-size:15px;line-height:1;padding:13px 22px;border-radius:999px;border:1px solid transparent;white-space:nowrap;transition:background-color .18s ease,border-color .18s ease,color .18s ease}
+.btn-primary{background:var(--emerald);color:#fff;box-shadow:0 2px 8px rgba(19,89,78,.18)}
+.btn-primary:hover{background:var(--emerald-deep)}
+.btn-secondary{background:var(--surface);color:var(--ink);border-color:var(--hairline-strong)}
+.btn-secondary:hover{border-color:rgba(25,47,52,.3)}
+.btn-ghost{background:transparent;color:var(--muted);border-color:transparent}
+.btn-ghost:hover{background:rgba(25,47,52,.06);color:var(--ink)}
+.btn-small{font-size:13.5px;padding:9px 16px}
+
+/* Locked sign-in */
+.lock{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:28px 20px}
+.lock-card{width:100%;max-width:440px;background:var(--surface);border:1px solid var(--hairline);border-radius:24px;padding:40px 36px 34px;box-shadow:0 18px 50px rgba(25,47,52,.08)}
+.lock-brand{display:inline-flex;align-items:center;gap:10px;margin-bottom:26px}
+.lock-mark{width:12px;height:12px;border-radius:50%;background:var(--emerald);box-shadow:0 0 0 4px rgba(19,89,78,.14)}
+.lock-name{font-family:var(--font-display);font-weight:700;font-size:15px;letter-spacing:.14em;text-transform:uppercase;color:var(--emerald)}
+.lock-card h1{font-size:34px;font-weight:700;margin-bottom:10px}
+.lock-lede{color:var(--muted);font-size:16px;margin-bottom:28px}
+.lock-card form{display:flex;flex-direction:column;gap:10px}
+.lock-card label{font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.lock-card input{width:100%;min-height:48px;padding:12px 16px;border:1px solid var(--hairline-strong);border-radius:12px;background:var(--bg);color:var(--ink);font-size:16px}
+.lock-card input::placeholder{color:#9aa3aa}
+.lock-card .btn{min-height:48px;margin-top:6px}
+.hint{margin-top:16px;font-size:14px;color:var(--muted-soft)}
+.status{margin:0 0 18px;font-size:14px;color:var(--muted-soft);min-height:1.4em}
+.lock-card .status{margin:14px 0 0}
+
+/* Top bar */
+.topbar{position:sticky;top:0;z-index:20;background:rgba(247,243,240,.92);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-bottom:1px solid var(--hairline)}
+.topbar-inner{max-width:1180px;margin:0 auto;padding:14px 28px;display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px}
+.brand{display:inline-flex;align-items:center;gap:10px;margin-right:auto;min-width:0}
+.brand-dot{width:10px;height:10px;border-radius:50%;background:var(--emerald);box-shadow:0 0 0 4px rgba(19,89,78,.14);flex:none}
+.brand-name{font-family:var(--font-display);font-weight:700;font-size:16px;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.live-pill{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--emerald);background:var(--p3-bg);padding:6px 12px;border-radius:999px}
+.live-dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(52,199,89,.16);animation:live-pulse 2.4s ease-in-out infinite}
+.live-pill.offline{color:var(--p1);background:var(--p1-bg)}
+.live-pill.offline .live-dot{background:var(--p1);box-shadow:0 0 0 4px rgba(180,35,24,.14);animation:none}
+@keyframes live-pulse{0%,100%{box-shadow:0 0 0 4px rgba(52,199,89,.16)}50%{box-shadow:0 0 0 7px rgba(52,199,89,.08)}}
+.topbar-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.switch{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:500;color:var(--muted);cursor:pointer;padding:6px 4px;user-select:none}
+.switch input{position:absolute;opacity:0;width:1px;height:1px}
+.switch-track{position:relative;width:36px;height:20px;border-radius:999px;background:rgba(25,47,52,.18);transition:background-color .18s ease;flex:none}
+.switch-track::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(25,47,52,.25);transition:transform .18s ease}
+.switch input:checked+.switch-track{background:var(--emerald)}
+.switch input:checked+.switch-track::after{transform:translateX(16px)}
+.switch input:focus-visible+.switch-track{outline:2px solid var(--emerald);outline-offset:2px}
+
+/* Page */
+.wrap{max-width:1180px;margin:0 auto;padding:0 28px 72px}
+.wrap .status{margin:20px 0 0}
+
+/* KPI strip */
+.kpi-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:6px 0 36px}
+.kpi{background:var(--surface);border:1px solid var(--hairline);border-radius:20px;padding:22px 22px 20px;min-height:148px;display:flex;flex-direction:column;gap:6px;box-shadow:0 2px 10px rgba(25,47,52,.03)}
+.kpi.accent{border-color:rgba(180,35,24,.28);background:linear-gradient(180deg,#fff 0%,#fff7f6 100%)}
+.kpi-label{font-size:12.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.kpi-value{font-family:var(--font-display);font-size:clamp(30px,3.2vw,42px);font-weight:700;letter-spacing:-.03em;line-height:1.05;font-variant-numeric:tabular-nums;color:var(--ink);margin-top:2px}
+.kpi.accent .kpi-value{color:var(--p1)}
+.kpi-sub{font-size:13px;line-height:1.45;color:var(--muted-soft);margin-top:auto}
+.health-pill{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;margin-top:6px;font-family:var(--font-display);font-size:20px;font-weight:700;letter-spacing:-.01em;padding:8px 16px;border-radius:999px;line-height:1.2}
+.health-pill .dot{width:9px;height:9px;border-radius:50%;background:currentColor}
+.health-pill.ok{background:var(--p3-bg);color:var(--emerald)}
+.health-pill.warn{background:var(--p1-bg);color:var(--p1)}
+.health-pill.standby{background:var(--bg-alt);color:var(--muted)}
+
+/* Queue */
+.queue{background:var(--surface);border:1px solid var(--hairline);border-radius:24px;padding:28px;box-shadow:0 2px 10px rgba(25,47,52,.03)}
+.queue-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:18px}
+.queue-head h2{font-size:clamp(24px,2.6vw,32px);font-weight:700}
+.queue-sub{margin-top:6px;font-size:14.5px;color:var(--muted);max-width:60ch}
+.queue-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:20px}
+.filter-pills{display:flex;flex-wrap:wrap;gap:8px}
+.pill{font-size:13.5px;font-weight:600;padding:9px 16px;min-height:40px;border-radius:999px;border:1px solid var(--hairline-strong);background:var(--surface);color:var(--muted);transition:background-color .15s ease,color .15s ease,border-color .15s ease;font-variant-numeric:tabular-nums}
+.pill:hover{border-color:rgba(25,47,52,.32);color:var(--ink)}
+.pill.active{background:var(--emerald);border-color:var(--emerald);color:#fff}
+.queue-tools input[type="search"]{flex:1 1 220px;max-width:340px;min-height:42px;padding:10px 16px;border:1px solid var(--hairline-strong);border-radius:999px;background:var(--bg);color:var(--ink);font-size:14.5px}
+.queue-tools input[type="search"]::placeholder{color:#8b959c}
+
+.call-list{display:flex;flex-direction:column;gap:14px}
+.empty{padding:28px;text-align:center;color:var(--muted-soft);font-size:15px;border:1px dashed var(--hairline-strong);border-radius:16px}
+.call-card{background:var(--surface);border:1px solid var(--hairline);border-radius:18px;padding:20px 22px;display:flex;flex-direction:column;gap:10px;transition:border-color .15s ease,box-shadow .15s ease}
+.call-card:hover{border-color:rgba(25,47,52,.2);box-shadow:0 4px 16px rgba(25,47,52,.05)}
+.call-card.is-urgent{border-left:4px solid var(--p1);background:linear-gradient(90deg,#fff7f6 0%,#fff 42%)}
+.call-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}
+.call-business{font-size:19px;font-weight:700}
+.badge{display:inline-flex;align-items:center;font-size:12px;font-weight:600;padding:5px 12px;border-radius:999px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.badge.P1{background:var(--p1-bg);color:var(--p1)}
+.badge.P2{background:var(--p2-bg);color:var(--p2)}
+.badge.P3{background:var(--p3-bg);color:var(--p3)}
+.badge.unrated{background:var(--bg-alt);color:var(--muted);border:1px solid var(--hairline-strong)}
+.call-summary{font-size:15.5px;line-height:1.55;color:var(--ink)}
+.call-meta{list-style:none;margin:2px 0 0;padding:12px 0 0;border-top:1px solid var(--hairline);display:flex;flex-wrap:wrap;gap:8px 22px}
+.meta-item{display:flex;flex-direction:column;gap:1px;min-width:0}
+.meta-k{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted-soft)}
+.meta-v{font-size:13.5px;font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.call-details{margin-top:2px;font-size:13.5px;color:var(--muted)}
+.call-details summary{cursor:pointer;font-weight:600;color:var(--emerald);padding:6px 0;width:fit-content}
+.call-details summary:hover{color:var(--emerald-deep)}
+.detail-list{display:grid;grid-template-columns:minmax(120px,180px) minmax(0,1fr);gap:4px 14px;margin:8px 0 0;padding:12px 14px;background:var(--bg);border-radius:12px;font-size:13px}
+.detail-list dt{color:var(--muted-soft);font-weight:500}
+.detail-list dd{margin:0;color:var(--ink);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+
+/* Telemetry drawer */
+.telemetry{margin-top:28px;background:var(--surface);border:1px solid var(--hairline);border-radius:18px;padding:0 22px}
+.telemetry summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 0;font-family:var(--font-display);font-weight:700;font-size:16px;color:var(--ink)}
+.telemetry summary::-webkit-details-marker{display:none}
+.telemetry summary::after{content:"+";font-family:var(--font-body);font-weight:500;font-size:20px;line-height:1;color:var(--muted);width:24px;text-align:center}
+.telemetry[open] summary::after{content:"–"}
+.telemetry-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;padding:0 0 20px;border-top:1px solid var(--hairline);padding-top:16px}
+.tele-item{display:flex;justify-content:space-between;gap:12px;align-items:baseline;background:var(--bg);border-radius:10px;padding:10px 14px;font-size:13.5px}
+.tele-k{color:var(--muted)}
+.tele-v{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+
+@media (max-width:1020px){
+  .kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:768px){
+  .wrap{padding:0 18px 56px}
+  .topbar-inner{padding:12px 18px;gap:10px}
+  .brand{flex:1 1 100%}
+  .topbar-actions{flex:1 1 100%;justify-content:flex-start}
+  .kpi-strip{grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:26px}
+  .kpi{min-height:0;padding:18px}
+  .queue{padding:20px 16px;border-radius:20px}
+  .queue-tools input[type="search"]{flex:1 1 100%;max-width:none}
+  .call-card{padding:16px}
+  .call-meta{gap:10px 16px}
+  .detail-list{grid-template-columns:minmax(0,1fr);gap:2px}
+  .detail-list dd{margin-bottom:8px}
+  .telemetry{padding:0 16px}
+  .pill{min-height:44px}
+  .switch{min-height:44px}
+  .lock-card{padding:30px 22px 26px}
+}
+@media (pointer:coarse){
+  .btn-small,.pill,.call-details summary,.telemetry summary{min-height:44px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{transition:none!important;animation:none!important}
+}
+</style>
+<body>
+
+<main id="lockView" class="lock">
+  <section class="lock-card" aria-labelledby="lockTitle">
+    <div class="lock-brand"><span class="lock-mark" aria-hidden="true"></span><span class="lock-name">Speed to Lead</span></div>
+    <h1 id="lockTitle">Live call desk</h1>
+    <p class="lock-lede">Every inbound call answered in under a second, day or night.</p>
+    <form id="lockForm">
+      <label for="secretInput">Dashboard password</label>
+      <input id="secretInput" type="password" autocomplete="off" required placeholder="Enter password">
+      <button class="btn btn-primary" type="submit">Unlock dashboard</button>
+    </form>
+    <p class="hint">Enter the dashboard password to load recent calls.</p>
+    <p id="lockStatus" class="status" role="status"></p>
+  </section>
+</main>
+
+<div id="appView" hidden>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand"><span class="brand-dot" aria-hidden="true"></span><span class="brand-name">Speed to Lead · Live call desk</span></div>
+      <span id="livePill" class="live-pill"><span class="live-dot" aria-hidden="true"></span><span id="liveText">Live</span></span>
+      <div class="topbar-actions">
+        <label class="switch"><input type="checkbox" id="autoToggle"><span class="switch-track" aria-hidden="true"></span>Auto-refresh</label>
+        <button id="refreshBtn" class="btn btn-secondary btn-small" type="button">Refresh</button>
+        <button id="signOutBtn" class="btn btn-ghost btn-small" type="button">Sign out</button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <p id="appStatus" class="status" role="status"></p>
+    <section id="kpis" class="kpi-strip" aria-label="Executive summary"></section>
+    <section class="queue" aria-labelledby="queueTitle">
+      <div class="queue-head">
+        <div>
+          <h2 id="queueTitle">Prioritized callback queue</h2>
+          <p class="queue-sub">Urgent emergencies first. Every card below is a real call answered by the AI agent.</p>
+        </div>
+      </div>
+      <div class="queue-tools">
+        <div id="filters" class="filter-pills" role="group" aria-label="Filter by urgency"></div>
+        <input id="search" type="search" placeholder="Search business, caller or issue" aria-label="Search calls">
+      </div>
+      <div id="calls" class="call-list"></div>
+    </section>
+    <details id="telemetry" class="telemetry">
+      <summary>System health &amp; telemetry</summary>
+      <div id="telemetryBody" class="telemetry-grid"></div>
+    </details>
+  </main>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const lockView = $('lockView'), appView = $('appView'), lockStatus = $('lockStatus'), appStatus = $('appStatus');
+const kpis = $('kpis'), filters = $('filters'), callsEl = $('calls'), telemetryBody = $('telemetryBody');
+const secretInput = $('secretInput'), autoToggle = $('autoToggle'), livePill = $('livePill'), liveText = $('liveText'), search = $('search');
+
+// Every node is built with createElement + textContent so server data is never parsed as HTML.
+const el = (tag, cls, text) => {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text != null) node.textContent = text;
+  return node;
+};
+
+const TIERS = ['P1', 'P2', 'P3'];
+const TIER_LABEL = { P1: 'P1 Urgent', P2: 'P2 Same-day', P3: 'P3 Routine' };
+const FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'P1', label: 'P1 Urgent' },
+  { key: 'P2', label: 'P2' },
+  { key: 'P3', label: 'P3' },
+];
+const SHOWN_FIELDS = ['callSid', 'status', 'createdAt', 'caller', 'businessName', 'urgencyRating', 'summary', 'turnCount', 'avgLatencyMs'];
+
+let secret = '';
+let metrics = null;
+let rows = [];
+let filter = 'all';
+let query = '';
+let timer = null;
+let revision = 0;
+
+const tierRank = row => { const i = TIERS.indexOf(row.urgencyRating); return i < 0 ? TIERS.length : i; };
+
+function kpiCard(label, value, sub, accent) {
+  const card = el('article', 'kpi' + (accent ? ' accent' : ''));
+  card.append(el('span', 'kpi-label', label), el('strong', 'kpi-value', value), el('span', 'kpi-sub', sub));
+  return card;
+}
+
+function renderKpis() {
+  const p1Count = rows.filter(r => r.urgencyRating === 'P1').length;
+  const latencyRows = rows.filter(r => typeof r.avgLatencyMs === 'number');
+  const avgMs = metrics.turnCount > 0
+    ? metrics.avgLatencyMs
+    : latencyRows.length ? Math.round(latencyRows.reduce((s, r) => s + r.avgLatencyMs, 0) / latencyRows.length) : null;
+  const speedSub = avgMs == null
+    ? 'No answered turns yet'
+    : (avgMs < 1000 ? 'Sub-second replies' : 'Average per voice turn') + ' · P95 ' + metrics.p95LatencyMs + ' ms';
+
+  let healthLabel, healthClass, healthSub;
+  if (metrics.recentErrors > 0) {
+    healthLabel = 'Degraded'; healthClass = 'warn';
+    healthSub = metrics.recentErrors + ' error' + (metrics.recentErrors === 1 ? '' : 's') + ' in the past hour · failover active';
+  } else if (metrics.turnCount > 0) {
+    healthLabel = 'Operational'; healthClass = 'ok';
+    healthSub = 'Zero-drop failover · ' + metrics.cerebrasCount + ' primary / ' + metrics.geminiCount + ' fallback turns';
+  } else {
+    healthLabel = 'Standby'; healthClass = 'standby';
+    healthSub = 'Dual-provider failover armed · waiting for the first call';
+  }
+
+  kpis.replaceChildren(
+    kpiCard('Calls answered 24/7', String(metrics.totalCalls), metrics.completedCalls + ' completed · latest 100 shown', false),
+    kpiCard('Urgent emergencies flagged', String(p1Count), p1Count ? 'Sorted to the top of the queue' : 'No P1 emergencies in the latest calls', p1Count > 0),
+  );
+
+  const speedCard = kpiCard('Avg AI response speed', avgMs == null ? '—' : avgMs + ' ms', speedSub, false);
+  kpis.append(speedCard);
+
+  const healthCard = el('article', 'kpi');
+  const pill = el('span', 'health-pill ' + healthClass);
+  pill.append(el('span', 'dot', ''), el('span', '', healthLabel));
+  healthCard.append(el('span', 'kpi-label', 'Live reliability'), pill, el('span', 'kpi-sub', healthSub));
+  kpis.append(healthCard);
+}
+
+function renderFilters() {
+  const counts = { all: rows.length, P1: 0, P2: 0, P3: 0 };
+  for (const row of rows) if (counts[row.urgencyRating] != null) counts[row.urgencyRating]++;
+  filters.replaceChildren();
+  for (const f of FILTERS) {
+    const active = filter === f.key;
+    const btn = el('button', 'pill' + (active ? ' active' : ''), f.label + ' (' + counts[f.key] + ')');
+    btn.type = 'button';
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    btn.addEventListener('click', () => { filter = f.key; renderFilters(); renderCalls(); });
+    filters.append(btn);
+  }
+}
+
+function matchesQuery(row) {
+  if (!query) return true;
+  const haystack = [row.businessName, row.caller, row.summary, row.status].filter(Boolean).join(' ').toLowerCase();
+  return haystack.includes(query);
+}
+
+function callCard(row) {
+  const card = el('article', 'call-card' + (row.urgencyRating === 'P1' ? ' is-urgent' : ''));
+  const head = el('div', 'call-head');
+  head.append(el('h3', 'call-business', row.businessName || 'Walk-up caller'));
+  const rated = TIERS.includes(row.urgencyRating);
+  head.append(el('span', 'badge ' + (rated ? row.urgencyRating : 'unrated'), rated ? TIER_LABEL[row.urgencyRating] : 'Unrated'));
+  card.append(head);
+
+  card.append(el('p', 'call-summary', row.summary || 'No summary available yet.'));
+
+  const meta = el('ul', 'call-meta');
+  const metaItem = (label, value) => {
+    const li = el('li', 'meta-item');
+    li.append(el('span', 'meta-k', label), el('span', 'meta-v', value));
+    return li;
+  };
+  meta.append(
+    metaItem('Received', new Date(row.createdAt).toLocaleString()),
+    metaItem('Caller', row.caller || 'Withheld'),
+    metaItem('Turns', String(row.turnCount || 0)),
+    metaItem('Response', (row.avgLatencyMs != null ? row.avgLatencyMs : 0) + ' ms avg'),
+    metaItem('Status', row.status || '—'),
+  );
+  card.append(meta);
+
+  const extras = Object.entries(row).filter(([k, v]) => !SHOWN_FIELDS.includes(k) && v != null && v !== '');
+  if (extras.length) {
+    const details = el('details', 'call-details');
+    details.append(el('summary', '', 'Call details'));
+    const dl = el('dl', 'detail-list');
+    for (const [k, v] of extras) {
+      dl.append(el('dt', '', k), el('dd', '', Array.isArray(v) ? v.join(', ') : String(v)));
+    }
+    details.append(dl);
+    card.append(details);
+  }
+  return card;
+}
+
+function renderCalls() {
+  callsEl.replaceChildren();
+  const visible = rows
+    .filter(r => (filter === 'all' || r.urgencyRating === filter) && matchesQuery(r))
+    .sort((a, b) => tierRank(a) - tierRank(b) || b.createdAt - a.createdAt);
+  if (!visible.length) {
+    callsEl.append(el('p', 'empty', rows.length ? 'No calls match this filter or search.' : 'No calls yet. The first answered call will appear here.'));
+    return;
+  }
+  for (const row of visible) callsEl.append(callCard(row));
+}
+
+function renderTelemetry() {
+  telemetryBody.replaceChildren();
+  const items = [
+    ['Total calls', metrics.totalCalls],
+    ['Completed calls', metrics.completedCalls],
+    ['Voice turns', metrics.turnCount],
+    ['Primary provider turns', metrics.cerebrasCount],
+    ['Fallback provider turns', metrics.geminiCount],
+    ['Fallback turns', metrics.fallbackCount],
+    ['Avg latency', metrics.avgLatencyMs + ' ms'],
+    ['P95 latency', metrics.p95LatencyMs + ' ms'],
+    ['Lookup cache hits', metrics.lookupCacheHits],
+    ['Lookup cache misses', metrics.lookupCacheMisses],
+    ['Lookup errors', metrics.lookupErrors],
+    ['Errors in the past hour', metrics.recentErrors],
+  ];
+  for (const [label, value] of items) {
+    const item = el('div', 'tele-item');
+    item.append(el('span', 'tele-k', label), el('span', 'tele-v', String(value)));
+    telemetryBody.append(item);
+  }
+}
+
+function renderAll() {
+  renderKpis();
+  renderFilters();
+  renderCalls();
+  renderTelemetry();
+}
+
+function setLive(ok) {
+  livePill.classList.toggle('offline', !ok);
+  liveText.textContent = ok ? 'Live' : 'Reconnecting';
+}
+
+async function getJson(path) {
+  const res = await fetch('/api/' + path, { headers: { 'X-Trigger-Secret': secret }, cache: 'no-store' });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return res.json();
+}
+
+async function load(quiet) {
+  const id = ++revision;
+  if (!quiet) appStatus.textContent = 'Loading recent calls…';
+  try {
+    const [m, data] = await Promise.all([getJson('metrics'), getJson('calls')]);
+    if (id !== revision) return;
+    metrics = m;
+    rows = Array.isArray(data) ? data : [];
+    sessionStorage.setItem('trigger', secret);
+    lockView.hidden = true;
+    appView.hidden = false;
+    lockStatus.textContent = '';
+    setLive(true);
+    appStatus.textContent = rows.length + ' recent call' + (rows.length === 1 ? '' : 's') + ' · updated ' + new Date().toLocaleTimeString();
+    renderAll();
+  } catch {
+    if (id !== revision) return;
+    if (appView.hidden) {
+      secret = '';
+      lockStatus.textContent = 'Unable to load calls. Check the dashboard password and try again.';
+    } else {
+      setLive(false);
+      appStatus.textContent = 'Unable to reach the server. Retrying on the next refresh.';
+    }
+  }
+}
+
+function stopAutoRefresh() {
+  if (timer) { clearInterval(timer); timer = null; }
+  autoToggle.checked = false;
+}
+
+function signOut() {
+  revision++;
+  stopAutoRefresh();
+  secret = '';
+  metrics = null;
+  rows = [];
+  filter = 'all';
+  query = '';
+  search.value = '';
+  sessionStorage.removeItem('trigger');
+  callsEl.replaceChildren();
+  kpis.replaceChildren();
+  filters.replaceChildren();
+  telemetryBody.replaceChildren();
+  secretInput.value = '';
+  appStatus.textContent = '';
+  appView.hidden = true;
+  lockView.hidden = false;
+  lockStatus.textContent = 'Signed out.';
+}
+
+$('lockForm').addEventListener('submit', event => {
+  event.preventDefault();
+  const key = secretInput.value;
+  if (!key.trim()) { lockStatus.textContent = 'Enter the dashboard password to load recent calls.'; return; }
+  secret = key;
+  lockStatus.textContent = 'Unlocking…';
+  load(false);
+});
+
+$('refreshBtn').addEventListener('click', () => { if (secret) load(false); });
+$('signOutBtn').addEventListener('click', signOut);
+autoToggle.addEventListener('change', () => {
+  if (timer) { clearInterval(timer); timer = null; }
+  if (autoToggle.checked) timer = setInterval(() => { if (secret) load(true); }, 10000);
+});
+search.addEventListener('input', () => { query = search.value.trim().toLowerCase(); renderCalls(); });
+
+const saved = sessionStorage.getItem('trigger') || '';
+secretInput.value = saved;
+if (saved) { secret = saved; load(true); }
 </script>
+</body>
 </html>
