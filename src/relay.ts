@@ -12,6 +12,8 @@ export function conversationRelayTwiml(opts: { url: string; welcomeGreeting: str
     url: opts.url,
     welcomeGreeting: opts.welcomeGreeting,
     ttsProvider: "ElevenLabs",
+    welcomeGreetingInterruptible: "none",
+    interruptSensitivity: "low",
     ...(voice ? { voice } : {}),
   });
   for (const [name, value] of Object.entries(opts.parameters ?? {})) if (value) relay.parameter({ name, value });

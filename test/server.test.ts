@@ -81,7 +81,10 @@ test("inbound walk-up call: greeting, memory, ordered transcript, recovery from 
   const server = await startServer(t);
   const res = await server.post("/twiml/conversation-relay", { CallSid: "CAinbound", From: "+17275550100" });
   assert.equal(res.status, 200);
-  const call = await dial(t, await res.text(), "CAinbound");
+  const twiml = await res.text();
+  assert.match(twiml, /<ConversationRelay[^>]*welcomeGreetingInterruptible="none"/);
+  assert.match(twiml, /<ConversationRelay[^>]*interruptSensitivity="low"/);
+  const call = await dial(t, twiml, "CAinbound");
   assert.equal(call.greeting, WALK_UP_GREETING);
   assert.equal(call.url.searchParams.get("callSid"), "CAinbound");
   await call.say("Bob's Plumbing", "break the model", "my pipe burst");
