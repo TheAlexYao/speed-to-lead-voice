@@ -1,17 +1,8 @@
 import type { Telemetry } from "./llm.js";
 import { lookupStats } from "./lookup.js";
-import { convexQuery } from "./convex.js";
+import { convexQuery, type CallRecord } from "./convex.js";
 
-export interface CallRow {
-  callSid: string;
-  status: string;
-  createdAt: number;
-  caller?: string;
-  durationSeconds?: number;
-  businessName?: string;
-  businessDomain?: string;
-  summary?: string;
-  urgencyRating?: string;
+export interface CallRow extends CallRecord {
   turnCount?: number;
   fallbackCount?: number;
   providersUsed?: string[];
@@ -69,19 +60,39 @@ export async function recentCalls() {
 }
 
 export function callMetadata(row: CallRow) {
-  const { callSid, status, durationSeconds, businessName, urgencyRating, summary, turnCount, avgLatencyMs, fallbackCount, createdAt, caller } = row;
-  return { callSid, status, durationSeconds, businessName: redactNumbers(businessName), urgencyRating, summary: redactNumbers(summary),
-    turnCount, avgLatencyMs, fallbackCount, createdAt, caller: /^\+\d{4}\*{3}\d{3}$/.test(caller ?? "") ? caller : maskCaller(caller) };
+  const {
+    callSid, status, durationSeconds, businessName, urgencyRating, summary,
+    callerName, issue, zipCode, serviceAddress, callbackWindow, isHomeownerOrAuthorized,
+    outcome, requestedWindow, priceAsked, feeAcknowledged, addressProvided,
+    turnCount, avgLatencyMs, fallbackCount, createdAt, caller,
+  } = row;
+  return {
+    callSid, status, durationSeconds,
+    businessName: redactNumbers(businessName), urgencyRating, summary: redactNumbers(summary),
+    callerName: redactNumbers(callerName), issue: redactNumbers(issue), zipCode,
+    serviceAddress: redactNumbers(serviceAddress), callbackWindow, isHomeownerOrAuthorized,
+    outcome, requestedWindow, priceAsked, feeAcknowledged, addressProvided,
+    turnCount, avgLatencyMs, fallbackCount, createdAt,
+    caller: /^\+\d{4}\*{3}\d{3}$/.test(caller ?? "") ? caller : maskCaller(caller),
+  };
 }
+
+const ratePct = (count: number, total: number) => total ? Math.round((count / total) * 1000) / 10 : 0;
 
 export function metrics(rows: CallRow[]) {
   const turnCount = rows.reduce((sum, r) => sum + (r.turnCount || 0), 0);
   const fallbackCount = rows.reduce((sum, r) => sum + (r.fallbackCount || 0), 0);
+  const estimateWindowsRequested = rows.filter(r => r.outcome === "estimate_window_requested").length;
+  const priceQuestionsHandled = rows.filter(r => r.priceAsked === true).length;
   return {
     totalCalls: rows.length, completedCalls: rows.filter(r => r.status === "completed").length,
     turnCount, fallbackCount, cerebrasCount: turnCount - fallbackCount, geminiCount: fallbackCount,
     ...latencyStats(rows.flatMap(r => r.latenciesMs ?? [])),
     lookupCacheHits: lookupStats.hits, lookupCacheMisses: lookupStats.misses,
     lookupErrors: lookupStats.errors, recentErrors: errors.filter(t => Date.now() - t < 3600_000).length,
+    estimateWindowsRequested,
+    estimateWindowRatePct: ratePct(estimateWindowsRequested, rows.length),
+    priceQuestionsHandled,
+    priceQuestionRatePct: ratePct(priceQuestionsHandled, rows.length),
   };
 }

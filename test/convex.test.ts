@@ -1,5 +1,6 @@
 // Runs the real Convex handlers against a small in-memory database.
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { register } from "node:module";
 import { operatorProof } from "../src/convex.js";
 import { test } from "node:test";
@@ -164,5 +165,51 @@ test("summary claims require scoped proof, expire, and preserve the first comple
   const [recent] = await run(calls.listRecent, operatorProof("calls:listRecent"));
   assert.equal(recent.caller, "+1908***796");
   assert.equal(recent.summary, "Urgent");
-  assert.doesNotMatch(JSON.stringify(recent), /transcript|19085550796|33704|recording/);
+  assert.equal(recent.zipCode, "33704");
+  assert.doesNotMatch(JSON.stringify(recent), /transcript|19085550796|recording/);
+});
+
+test("conversion intake fields are persisted, protected from late overwrites and exposed by listRecent", async () => {
+  const { run, get } = fakeDb();
+  const callSid = "CAconv";
+  const id = await run(calls.logCallStart, { callSid, caller: "+19085550796", ...sign(`calls:logCallStart:${callSid}`) });
+  await run(calls.appendTranscript, { callSid, text: "Caller: estimate, price?", ...sign(`calls:appendTranscript:${callSid}`) });
+  const proof = operatorProof(`calls:completeCall:${callSid}`);
+  await run(calls.completeCall, {
+    callSid, status: "completed", urgencyRating: "P3", summary: "Estimate requested", issue: "Water heater",
+    zipCode: "33704", serviceAddress: "1234 Gulf Blvd", callbackWindow: "today afternoon", isHomeownerOrAuthorized: true,
+    outcome: "estimate_window_requested", requestedWindow: "today afternoon", priceAsked: true, feeAcknowledged: true, addressProvided: true,
+    ...proof,
+  });
+  // A late status callback or second worker cannot overwrite the original intake or outcome.
+  await run(calls.completeCall, {
+    callSid, status: "completed", outcome: "info_only", requestedWindow: "tomorrow morning",
+    priceAsked: false, feeAcknowledged: false, addressProvided: false, serviceAddress: "Elsewhere", zipCode: "00000",
+    ...proof,
+  });
+  const row = await get(id);
+  assert.equal(row.outcome, "estimate_window_requested");
+  assert.equal(row.requestedWindow, "today afternoon");
+  assert.equal(row.priceAsked, true);
+  assert.equal(row.feeAcknowledged, true);
+  assert.equal(row.addressProvided, true);
+  assert.equal(row.serviceAddress, "1234 Gulf Blvd");
+  const [recent] = await run(calls.listRecent, operatorProof("calls:listRecent"));
+  assert.equal(recent.outcome, "estimate_window_requested");
+  assert.equal(recent.requestedWindow, "today afternoon");
+  assert.equal(recent.priceAsked, true);
+  assert.equal(recent.feeAcknowledged, true);
+  assert.equal(recent.addressProvided, true);
+  assert.equal(recent.serviceAddress, "1234 Gulf Blvd");
+  assert.equal(recent.zipCode, "33704");
+  assert.equal(recent.isHomeownerOrAuthorized, true);
+  assert.equal(recent.issue, "Water heater");
+  assert.equal("transcript" in recent, false);
+});
+
+test("new Convex call outcome fields are optional so existing records never break", async () => {
+  const source = await readFile(new URL("../convex/schema.ts", import.meta.url), "utf8");
+  for (const field of ["serviceAddress", "outcome", "requestedWindow", "priceAsked", "feeAcknowledged", "addressProvided"]) {
+    assert.match(source, new RegExp(`${field}: v\\.optional\\(`), field);
+  }
 });

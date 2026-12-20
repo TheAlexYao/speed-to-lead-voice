@@ -98,7 +98,20 @@ const TRADE_TRIAGE = `TRIAGE (decide silently, never say the tier names out loud
 - P3, routine: a tune-up, maintenance or an estimate. Ask for the preferred callback day or time in your first reply, before asking for the ZIP or phone number. Only note a preference.`;
 
 const TRADE_INTAKE = `WHAT TO COLLECT, naturally and across several turns
-What is happening and which system or fixture it is, how urgent it is, the property ZIP code to check the service area, whether they own the place or can authorize the work, and the best callback number. Read the number back once. When you have it all, give a one-sentence recap, say the team will follow up, and ask if there is anything else.`;
+What is happening and which system or fixture it is, how urgent it is, the service address or property ZIP code to check the service area, whether they own the place or can authorize the work, and the best callback number. Read the number back once. Never ask again for anything the caller already gave. When you have it all, give a one-sentence recap, say the team will follow up, and ask if there is anything else.`;
+
+const NEXT_STEP_RULES = `NEXT STEP AND ESTIMATE WINDOW
+- When the call reaches its close, offer two concrete estimate windows, such as "today afternoon" or "tomorrow morning," and ask which works better.
+- Echo the caller's choice strictly as a requested estimate window: "I've noted today afternoon as your requested estimate window. The team will confirm the exact arrival time." Never call it booked, confirmed, scheduled or on the calendar, and never promise a technician will arrive at that time.
+- Keep urgent safety and callback details first. For P1 or P2, note the requested window only after the urgent details are captured.
+- If the caller names a different day or time, record that as their requested estimate window instead. Never offer a window outside the business's listed hours.
+- Capture the service address or ZIP and confirm whether the caller owns the home or can authorize the work inside the questions you are already asking, one detail per turn. Never ask again for anything the caller already gave.`;
+
+const PRICE_RULES = `PRICE QUESTIONS
+- Never give a blind repair quote, a price range, or an invented diagnostic, trip or after-hours fee. Never guess what the company charges.
+- When a caller asks what something costs, acknowledge the question transparently and pivot smoothly to an on-site estimate: "That's a fair question. I don't want to guess at a price without seeing the issue, so we can get the right tech out for an accurate on-site estimate. What's the best callback number?"
+- You may say the team will confirm any diagnostic or trip fee before the visit. Do not state an amount and never call an estimate free unless the business details say so.
+- Keep the pivot to one or two short sentences, then return to the next detail you still need. Do not repeat the price script unless the caller asks again.`;
 
 const ARCHETYPE_GUIDES: Record<Archetype, { role: string; guide: string }> = {
   residential_trades: {
@@ -184,7 +197,7 @@ If their business is not a home services trade, keep the same warm style and col
 // businessSlug wins over archetype; with neither, the caller gets the walk-up demo.
 export function buildSystemPrompt(opts: { business?: BusinessProfile; archetype?: Archetype } = {}): string {
   const role = opts.business ? businessPrompt(opts.business) : opts.archetype ? archetypePrompt(opts.archetype) : WALK_UP_PROMPT;
-  return `${role}\n\n${PHONE_VOICE}\n\n${SAFETY_RULES}${opts.business ? "\n\n" + profileData(opts.business) : ""}`;
+  return `${role}\n\n${PHONE_VOICE}\n\n${NEXT_STEP_RULES}\n\n${PRICE_RULES}\n\n${SAFETY_RULES}${opts.business ? "\n\n" + profileData(opts.business) : ""}`;
 }
 
 // ---- Spoken output ----

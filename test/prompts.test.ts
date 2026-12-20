@@ -33,6 +33,27 @@ test("every mode ends with the phone voice and safety rules", () => {
   assert.equal(knownArchetype("toString"), undefined);
 });
 
+test("every mode closes with a requested estimate window, a transparent price pivot and no false booking", () => {
+  const prompts = [buildSystemPrompt(), buildSystemPrompt({ business: clogKings }), ...ARCHETYPE_KEYS.map(archetype => buildSystemPrompt({ archetype }))];
+  for (const prompt of prompts) {
+    assert.match(prompt, /today afternoon/);
+    assert.match(prompt, /tomorrow morning/);
+    assert.match(prompt, /requested estimate window/i);
+    assert.match(prompt, /Never call it booked, confirmed, scheduled or on the calendar/);
+    assert.match(prompt, /blind repair quote/);
+    assert.match(prompt, /invented diagnostic, trip or after-hours fee/);
+    assert.match(prompt, /accurate on-site estimate/);
+    assert.match(prompt, /service address or (?:property )?ZIP/);
+    assert.match(prompt, /whether the caller owns the home or can authorize the work/);
+    assert.match(prompt, /Never ask again for anything the caller already gave/);
+    // Existing safety and no-false-booking guardrails stay in force.
+    assert.match(prompt, /Nothing on this call dispatches or books anyone/);
+    assert.match(prompt, /Never invent prices, arrival times/);
+    assert.match(prompt, /Never say a technician is dispatched/);
+    assert.ok(prompt.length < 10_000, "prompt stays compact for latency");
+  }
+});
+
 test("profile text cannot inject instructions, break out of the data block or flood the prompt", () => {
   const prompt = buildSystemPrompt({ business: {
     slug: "evil",

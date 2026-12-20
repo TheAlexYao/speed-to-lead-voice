@@ -4,6 +4,39 @@ import { makeFunctionReference } from "convex/server";
 import { ConvexError } from "convex/values";
 import type { BusinessProfile } from "./prompts.js";
 
+// Post-call conversion outcome shared by the summary extractor, the call records and the metrics.
+export const CALL_OUTCOMES = ["estimate_window_requested", "callback_requested", "priority_follow_up", "info_only"] as const;
+export type CallOutcome = (typeof CALL_OUTCOMES)[number];
+export function normalizeCallOutcome(value: unknown): CallOutcome | undefined {
+  if (typeof value !== "string") return undefined;
+  const normalized = value.trim().toLowerCase();
+  return (CALL_OUTCOMES as readonly string[]).includes(normalized) ? normalized as CallOutcome : undefined;
+}
+
+// Full persisted call record, including the intake and conversion outcome fields.
+export interface CallRecord {
+  callSid: string;
+  status: string;
+  createdAt: number;
+  caller?: string;
+  durationSeconds?: number;
+  businessName?: string;
+  businessDomain?: string;
+  summary?: string;
+  urgencyRating?: string;
+  callerName?: string;
+  issue?: string;
+  zipCode?: string;
+  serviceAddress?: string;
+  callbackWindow?: string;
+  isHomeownerOrAuthorized?: boolean;
+  outcome?: CallOutcome;
+  requestedWindow?: string;
+  priceAsked?: boolean;
+  feeAcknowledged?: boolean;
+  addressProvided?: boolean;
+}
+
 // Convex is bookkeeping and personalization; a live call must never wait long for it or fail with it.
 const TIMEOUT_MS = 3000;
 const PROFILE_TTL_MS = 60_000;

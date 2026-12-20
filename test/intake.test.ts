@@ -115,6 +115,69 @@ test("summary validates priority, masks numbers, and never derives a ZIP from si
   await assert.rejects(summarize("Caller: service"), /Invalid call summary/);
 });
 
+test("summary extracts normalized outcome, requested window, price and address fields", async t => {
+  const payload = {
+    summary: "Caller asked about an estimate and the price.",
+    urgencyRating: "P3",
+    callerName: "Dana",
+    issue: "Water heater estimate",
+    zipCode: "33704",
+    serviceAddress: "1234 Gulf Blvd, St. Pete",
+    callbackWindow: "tomorrow morning",
+    isHomeownerOrAuthorized: true,
+    outcome: " ESTIMATE_WINDOW_REQUESTED ",
+    requestedWindow: "today afternoon",
+    priceAsked: true,
+    feeAcknowledged: true,
+    addressProvided: true,
+  };
+  t.mock.method(globalThis, "fetch", async () => modelResponse(JSON.stringify(payload)));
+  const result = await summarize("Caller: I own the home, 1234 Gulf Blvd, ZIP 33704. What does it cost? Today afternoon works.");
+  assert.equal(result.outcome, "estimate_window_requested");
+  assert.equal(result.requestedWindow, "today afternoon");
+  assert.equal(result.priceAsked, true);
+  assert.equal(result.feeAcknowledged, true);
+  assert.equal(result.addressProvided, true);
+  assert.equal(result.serviceAddress, "1234 Gulf Blvd, St. Pete");
+  assert.equal(result.zipCode, "33704");
+  assert.equal(result.isHomeownerOrAuthorized, true);
+});
+
+test("summary normalizes unknown outcomes and derives missing addressProvided safely", async t => {
+  t.mock.method(globalThis, "fetch", async () => modelResponse(JSON.stringify({
+    summary: "General question.", urgencyRating: "P3", outcome: "nonsense", requestedWindow: null,
+    priceAsked: "yes", feeAcknowledged: null, addressProvided: null, zipCode: "33704",
+  })));
+  const result = await summarize("Caller: Just a question, ZIP 33704.");
+  assert.equal(result.outcome, undefined);
+  assert.equal(result.requestedWindow, undefined);
+  assert.equal(result.priceAsked, undefined);
+  assert.equal(result.feeAcknowledged, undefined);
+  assert.equal(result.addressProvided, true, "a verified ZIP counts as an address provided");
+});
+
+test("metrics reports conversion KPIs alongside latency", () => {
+  const rows = [
+    { callSid: "A", status: "completed", createdAt: 1, outcome: "estimate_window_requested" as const, requestedWindow: "today afternoon", priceAsked: true, feeAcknowledged: true, addressProvided: true },
+    { callSid: "B", status: "completed", createdAt: 2, outcome: "info_only" as const, priceAsked: false },
+    { callSid: "C", status: "completed", createdAt: 3, outcome: "callback_requested" as const, priceAsked: true, feeAcknowledged: false },
+    { callSid: "D", status: "completed", createdAt: 4 },
+  ];
+  const m = metrics(rows);
+  assert.equal(m.estimateWindowsRequested, 1);
+  assert.equal(m.estimateWindowRatePct, 25);
+  assert.equal(m.priceQuestionsHandled, 2);
+  assert.equal(m.priceQuestionRatePct, 50);
+  assert.equal(metrics([]).estimateWindowRatePct, 0);
+  assert.equal(metrics([]).priceQuestionRatePct, 0);
+  const meta = callMetadata(rows[0]);
+  assert.equal(meta.outcome, "estimate_window_requested");
+  assert.equal(meta.requestedWindow, "today afternoon");
+  assert.equal(meta.priceAsked, true);
+  assert.equal(meta.feeAcknowledged, true);
+  assert.equal(meta.addressProvided, true);
+});
+
 test("operator metadata uses an allowlist and p95 is calculated over individual turns", () => {
   const row = { callSid: "CA1", transcript: "hidden", caller: "+19085550796", status: "completed", createdAt: 1, summary: "call 908.555.0796", latenciesMs: [12, 14, 16], turnCount: 3, fallbackCount: 1 };
   assert.equal(callMetadata(row).caller, "+1908***796");

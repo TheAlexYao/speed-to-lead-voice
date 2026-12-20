@@ -173,9 +173,10 @@
     },
     {
       speaker: "Sarah",
-      text: "Thanks, Dana. I’ve marked this urgent and noted that you’d like a call within 30 minutes. If water is near electrical outlets, stay clear.",
+      text: "Thanks, Dana. I’ve marked this urgent and noted that you’d like a call within 30 minutes. I’ve also noted today afternoon as your requested estimate window; the team will confirm the exact arrival time. If water is near electrical outlets, stay clear.",
       intake: {
-        summary: "Urgent burst pipe under kitchen sink. Homeowner shut off main. Requested a callback within 30 minutes.",
+        window: "Today afternoon (requested)",
+        summary: "Urgent burst pipe under kitchen sink. Homeowner shut off main. Requested a callback within 30 minutes. Requested estimate window: today afternoon.",
       },
     },
   ];

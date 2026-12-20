@@ -12,7 +12,10 @@ globalThis.fetch = async (input, init) => {
     process.send({ kind: "llm", body });
     if (body.response_format) {
       return json({ choices: [{ message: { content: JSON.stringify({
-        summary: "Urgent burst pipe.", urgencyRating: "P1", issue: "Burst pipe", zipCode: "33704", isHomeownerOrAuthorized: true,
+        summary: "Urgent burst pipe.", urgencyRating: "P1", issue: "Burst pipe", zipCode: "33704",
+        serviceAddress: "1234 Gulf Blvd", isHomeownerOrAuthorized: true,
+        outcome: "estimate_window_requested", requestedWindow: "today afternoon",
+        priceAsked: true, feeAcknowledged: true, addressProvided: true,
       }) } }] });
     }
     const said = body.messages.at(-1).content;

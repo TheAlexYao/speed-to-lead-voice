@@ -64,7 +64,10 @@ export const completeCall = mutation({
     const patch = { ...data, status };
     if (call.summary) {
       // A late status callback or second worker cannot overwrite the original intake.
-      for (const key of ["summary", "urgencyRating", "callerName", "issue", "zipCode", "callbackWindow", "isHomeownerOrAuthorized"] as const) delete patch[key];
+      for (const key of [
+        "summary", "urgencyRating", "callerName", "issue", "zipCode", "serviceAddress", "callbackWindow",
+        "isHomeownerOrAuthorized", "outcome", "requestedWindow", "priceAsked", "feeAcknowledged", "addressProvided",
+      ] as const) delete patch[key];
     }
     await ctx.db.patch(call._id, { ...patch, updatedAt: Date.now() });
     if (call.leadId && call.status !== status) await ctx.db.patch(call.leadId, { status: leadStatus(status) });
@@ -91,7 +94,11 @@ export const listRecent = query({
     const rows = await ctx.db.query("calls").order("desc").take(100);
     return rows.filter(r => r.callSid).map(r => ({
       callSid: r.callSid, status: r.status, durationSeconds: r.durationSeconds, businessName: r.businessName,
-      urgencyRating: r.urgencyRating, summary: r.summary, turnCount: r.turnCount, avgLatencyMs: r.avgLatencyMs,
+      urgencyRating: r.urgencyRating, summary: r.summary, callerName: r.callerName, issue: r.issue,
+      zipCode: r.zipCode, serviceAddress: r.serviceAddress, callbackWindow: r.callbackWindow,
+      isHomeownerOrAuthorized: r.isHomeownerOrAuthorized, outcome: r.outcome, requestedWindow: r.requestedWindow,
+      priceAsked: r.priceAsked, feeAcknowledged: r.feeAcknowledged, addressProvided: r.addressProvided,
+      turnCount: r.turnCount, avgLatencyMs: r.avgLatencyMs,
       latenciesMs: r.latenciesMs, fallbackCount: r.fallbackCount, createdAt: r.createdAt,
       caller: r.caller && /^\+\d{8,15}$/.test(r.caller) ? r.caller.slice(0, 5) + "***" + r.caller.slice(-3) : undefined,
     }));

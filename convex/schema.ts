@@ -17,6 +17,17 @@ export const callDetails = {
   issue: v.optional(v.string()),
   callbackWindow: v.optional(v.string()),
   isHomeownerOrAuthorized: v.optional(v.boolean()),
+  serviceAddress: v.optional(v.string()),
+  outcome: v.optional(v.union(
+    v.literal("estimate_window_requested"),
+    v.literal("callback_requested"),
+    v.literal("priority_follow_up"),
+    v.literal("info_only"),
+  )),
+  requestedWindow: v.optional(v.string()),
+  priceAsked: v.optional(v.boolean()),
+  feeAcknowledged: v.optional(v.boolean()),
+  addressProvided: v.optional(v.boolean()),
 };
 
 export default defineSchema({

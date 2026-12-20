@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
+import { readFile } from "node:fs/promises";
 import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { test, type TestContext } from "node:test";
@@ -218,6 +219,22 @@ test("dashboard loads without data and protects both operator endpoints", async 
   assert.match(html, /Enter the dashboard password to load recent calls\./);
   // Safe DOM only: no HTML-string sinks anywhere in the dashboard.
   assert.doesNotMatch(html, /localStorage|innerHTML|outerHTML|insertAdjacentHTML|STLV_TRIGGER_SECRET/);
+  // Conversion KPIs and outcome details are surfaced, and the dashboard shares the site brand system.
+  assert.match(html, /Estimate windows requested/);
+  assert.match(html, /Price questions handled/);
+  assert.match(html, /estimateWindowsRequested/);
+  assert.match(html, /priceQuestionsHandled/);
+  assert.match(html, /requestedWindow/);
+  assert.match(html, /priceAsked/);
+  assert.match(html, /addressProvided/);
+  assert.match(html, /outcome-estimate-window-requested/);
+  assert.match(html, /--paper:#f4f1ea/);
+  assert.match(html, /--signal:#e8a317/);
+  assert.match(html, /"Plus Jakarta Sans"/);
+  const siteCss = await readFile(file("../site/styles.css"), "utf8");
+  assert.match(siteCss, /--paper: #f4f1ea/);
+  assert.match(siteCss, /--signal: #e8a317/);
+  assert.match(siteCss, /"Plus Jakarta Sans"/);
   for (const route of ["/api/calls", "/api/metrics"]) {
     assert.equal((await server.get(route)).status, 401);
     assert.equal((await server.get(route, "bad")).status, 401);
@@ -294,9 +311,22 @@ test("seeded walk-up, socket close and callback races produce one summary and ma
   assert.equal(calls[0].caller, "+1908***796");
   assert.equal(calls[0].durationSeconds, 42);
   assert.equal(calls[0].businessName, "Clog Kings Plumbing");
-  assert.doesNotMatch(JSON.stringify(calls), /transcript|19085550796|33704/);
+  assert.equal(calls[0].issue, "Burst pipe");
+  assert.equal(calls[0].zipCode, "33704");
+  assert.equal(calls[0].serviceAddress, "1234 Gulf Blvd");
+  assert.equal(calls[0].isHomeownerOrAuthorized, true);
+  assert.equal(calls[0].outcome, "estimate_window_requested");
+  assert.equal(calls[0].requestedWindow, "today afternoon");
+  assert.equal(calls[0].priceAsked, true);
+  assert.equal(calls[0].feeAcknowledged, true);
+  assert.equal(calls[0].addressProvided, true);
+  assert.doesNotMatch(JSON.stringify(calls), /transcript|19085550796/);
   const metrics = await (await server.get("/api/metrics", "s")).json();
   assert.deepEqual([metrics.totalCalls, metrics.completedCalls, metrics.turnCount, metrics.cerebrasCount], [2, 2, 4, 4]);
+  assert.equal(metrics.estimateWindowsRequested, 2);
+  assert.equal(metrics.estimateWindowRatePct, 100);
+  assert.equal(metrics.priceQuestionsHandled, 2);
+  assert.equal(metrics.priceQuestionRatePct, 100);
   assert.doesNotMatch(JSON.stringify(metrics), /CAcloseFirst|caller|transcript|summary/);
 });
 
